@@ -143,6 +143,18 @@ export const PICKUPS = {
 export const POOL = { hazards: 40, pickups: 28, particles: 260 };
 
 /**
+ * The Corn Dash: a short burst of speed on Shift or X, bought with corn dust. A dash
+ * lasts DASH.seconds at DASH.speedFactor pace, then needs DASH.cooldownSeconds before
+ * the next one. It only ever adds speed, never invulnerability, so it can carry Penny
+ * over a gap or through a corn arc but never through a hazard.
+ */
+export const DASH = {
+  seconds: 0.35,
+  cooldownSeconds: 3,
+  speedFactor: 1.6,
+};
+
+/**
  * The photo finish: inside the last PHOTO_FINISH.metres before the Freedom Gate the
  * simulation runs at PHOTO_FINISH.factor speed, a breath of slow motion while the
  * PHOTO FINISH ribbon is up, then the gate, the confetti and the fireworks land at

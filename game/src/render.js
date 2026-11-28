@@ -3,7 +3,7 @@
 // boundary, the turkey and farmer as layered vector characters with run cycles, every hazard
 // kind, corn pickups, HUD, banners, and the title, pause, caught and escaped screens.
 
-import { FARMER, FONT_BODY, FONT_STACK, LETTERS, MUTE_BUTTON, RAIN, RUN_LENGTH, RUSH, SCORE, STAGE, TURKEY, ZONES } from './config.js';
+import { DASH, FARMER, FONT_BODY, FONT_STACK, LETTERS, MUTE_BUTTON, RAIN, RUN_LENGTH, RUSH, SCORE, STAGE, TURKEY, ZONES } from './config.js';
 import { gobbleGrade, HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN } from './world.js';
 
 export const SCREEN_TITLE = 'title';
@@ -102,16 +102,17 @@ export function createRenderer(canvas) {
       ctx.fillRect(0, 0, STAGE.width, STAGE.horizonY + 4);
     }
     // Sun, low and big, drifting slowly against the run. In the Coop Yard it throws soft
-    // rays that breathe with the time of day; later zones keep just the glow. In the
+    // rays that breathe with the time of day; later zones keep the glow and a fainter
+    // set of rays, so the sky stays alive all the way to the gate. In the
     // golden-hour finale it sinks toward the horizon and swells.
     const sunX = 1050 - (metres * 0.6) % 300;
     const sunY = lerp(128, 302, goldenNow);
     const sunR = lerp(52, 74, goldenNow);
-    if (zoneIdx === 0) {
+    {
       ctx.save();
       ctx.translate(sunX, sunY);
       ctx.rotate(Math.sin(time * 0.24) * 0.05);
-      ctx.fillStyle = 'rgba(255,240,190,0.16)';
+      ctx.fillStyle = zoneIdx === 0 ? 'rgba(255,240,190,0.16)' : 'rgba(255,240,190,0.08)';
       for (let i = 0; i < 8; i += 1) {
         const a = (i / 8) * Math.PI * 2 + time * 0.03;
         const len = 118 + Math.sin(time * 0.9 + i * 1.7) * 16;
@@ -144,6 +145,20 @@ export function createRenderer(canvas) {
       ctx.ellipse(cx, cy, 62 * s, 20 * s, 0, 0, Math.PI * 2);
       ctx.ellipse(cx + 40 * s, cy + 6 * s, 44 * s, 16 * s, 0, 0, Math.PI * 2);
       ctx.ellipse(cx - 38 * s, cy + 8 * s, 36 * s, 13 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // A second, smaller cloud layer riding lower and faster, so the sky has depth
+    // instead of one flat row of puffs.
+    ctx.fillStyle = 'rgba(255,238,210,0.5)';
+    for (let i = 0; i < 3; i += 1) {
+      const drift = metres * 2.4 + time * (11 + i * 3.1);
+      const cx = ((i * 470 + 300 - drift) % (STAGE.width + 200) + STAGE.width + 200) % (STAGE.width + 200) - 100;
+      const cy = 196 + (i % 2) * 52 + Math.sin(time * 0.7 + i * 2.8) * 4;
+      const s = 0.55 + (i % 2) * 0.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 46 * s, 14 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 30 * s, cy + 5 * s, 30 * s, 11 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - 28 * s, cy + 6 * s, 26 * s, 10 * s, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     // A loose flock crosses high up every so often, wings beating, Coop Yard and Hollow only.
@@ -632,6 +647,94 @@ export function createRenderer(canvas) {
     }
   }
 
+  // The midground: the layer that used to be an empty band of dirt between the horizon
+  // and the running line. A darker wash gives it depth, a second low hill line rolls
+  // across it, and fence runs, haystacks, bushes and tall grass scroll past at 7x,
+  // close enough to feel near, far enough to stay behind the action.
+  function drawMidground(art, metres, zoneIdx) {
+    const bandTop = STAGE.horizonY + 24;
+    const bandBottom = STAGE.groundY - 34;
+    ctx.fillStyle = 'rgba(30,16,6,0.22)';
+    ctx.fillRect(0, bandTop, STAGE.width, bandBottom - bandTop);
+    // A second, nearer hill line across the middle of the band.
+    ctx.fillStyle = art.hill;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(0, bandTop + 46);
+    for (let x = 0; x <= STAGE.width; x += 40) {
+      const wx = x + metres * 7;
+      ctx.lineTo(x, bandTop + 46 - Math.sin(wx * 0.013 + 4) * 22 - Math.sin(wx * 0.005) * 10);
+    }
+    ctx.lineTo(STAGE.width, bandBottom);
+    ctx.lineTo(0, bandBottom);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    const base = STAGE.groundY - 40;
+    const spacing = 300;
+    const offset = (metres * 7) % spacing;
+    for (let x = -spacing; x < STAGE.width + spacing; x += spacing) {
+      const slot = Math.floor((metres * 7 + x) / spacing);
+      const px = x - offset + (slot % 2) * 40;
+      const kind = ((slot * 2654435761) >>> 9) % 4;
+      if (kind === 0) {
+        // A fence run, rails and four posts, silhouetted in the hill colour.
+        ctx.fillStyle = art.hill;
+        for (let p = 0; p < 4; p += 1) ctx.fillRect(px - 66 + p * 44, base - 52, 10, 52);
+        ctx.fillRect(px - 72, base - 46, 154, 8);
+        ctx.fillRect(px - 72, base - 26, 154, 8);
+      } else if (kind === 1) {
+        // A big haystack with a darker ring, the same gold as the bales up close.
+        ctx.fillStyle = '#c9930a';
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.ellipse(px, base - 34, 72, 46, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#8a6a20';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(px, base - 34, 46, 28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else if (kind === 2) {
+        // A bush: three overlapping canopy blobs on a short dark trunk.
+        ctx.fillStyle = art.hill;
+        ctx.fillRect(px - 5, base - 22, 10, 22);
+        ctx.beginPath();
+        ctx.arc(px, base - 44, 34, 0, Math.PI * 2);
+        ctx.arc(px - 30, base - 26, 22, 0, Math.PI * 2);
+        ctx.arc(px + 30, base - 26, 22, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Tall grass tufts, swaying a breath, in the darker ground tone.
+        ctx.strokeStyle = 'rgba(30,16,6,0.5)';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        for (let g = -1; g <= 1; g += 1) {
+          const gx = px + g * 26;
+          const sway = Math.sin(metres * 0.02 + slot + g) * 5;
+          ctx.beginPath();
+          ctx.moveTo(gx, base + 2);
+          ctx.quadraticCurveTo(gx + sway, base - 26, gx + sway * 1.6, base - 44 - Math.abs(g) * -6);
+          ctx.stroke();
+        }
+      }
+    }
+    // A grass silhouette strip right above the running line, so the ground the
+    // turkey runs on reads as the front of a field, not a flat board.
+    ctx.fillStyle = 'rgba(30,16,6,0.35)';
+    for (let x = 0; x < STAGE.width; x += 26) {
+      const h = 10 + ((x * 7919) % 13);
+      ctx.beginPath();
+      ctx.moveTo(x, STAGE.groundY + 2);
+      ctx.lineTo(x + 6, STAGE.groundY - h);
+      ctx.lineTo(x + 12, STAGE.groundY + 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    void zoneIdx;
+  }
+
   // Long shadows in the golden-hour finale: as the sun sinks, every runner and hazard
   // drags a soft shadow off to the left, stretching with the depth of the sunset.
   function drawLongShadows(state, world) {
@@ -737,6 +840,12 @@ export function createRenderer(canvas) {
     const y = t.y;
     const blink = t.invulnerable > 0 && Math.floor(state.time * 14) % 2 === 0;
     ctx.save();
+    // Penny reads bigger than her collision box: the whole bird is drawn 1.22x
+    // around her feet, so she stays planted on the running line while filling
+    // more of the frame. The hitbox never changes, only the picture does.
+    ctx.translate(x + 43, y + TURKEY.height);
+    ctx.scale(1.22, 1.22);
+    ctx.translate(-(x + 43), -(y + TURKEY.height));
     if (blink) ctx.globalAlpha = 0.35;
     if (state.glide > 0) {
       // Gliding on the Golden Feather: a warm glow around Penny and a trail of gold
@@ -831,8 +940,8 @@ export function createRenderer(canvas) {
       ctx.fill();
     }
     // Her lucky red scarf: a band at the neck and a tail that streams and flutters behind
-    // her, harder the faster she runs.
-    const speedF = Math.min(1.6, state.speed / TURKEY.runSpeed);
+    // her, harder the faster she runs, hardest of all mid-dash.
+    const speedF = Math.min(2.2, (state.speed / TURKEY.runSpeed) * (state.dash > 0 ? DASH.speedFactor : 1));
     ctx.strokeStyle = '#d94f30';
     ctx.lineWidth = 7;
     ctx.lineCap = 'round';
@@ -850,6 +959,21 @@ export function createRenderer(canvas) {
     ctx.moveTo(x + 64, y + 23);
     ctx.lineTo(x + 44, y + 21 + Math.sin(state.time * 15 - 2.2) * (2 + speedF * 3));
     ctx.stroke();
+    // Mid-dash the air itself streaks past her: three pale speed lines behind the bird.
+    if (state.dash > 0) {
+      ctx.strokeStyle = 'rgba(255,243,214,0.75)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      for (let s = 0; s < 3; s += 1) {
+        const ly = y + 18 + s * 16;
+        const len = 34 + s * 12;
+        const off = (state.time * 900 + s * 53) % 60;
+        ctx.beginPath();
+        ctx.moveTo(x - 18 - off, ly);
+        ctx.lineTo(x - 18 - off - len, ly);
+        ctx.stroke();
+      }
+    }
     // Neck and head. A sitting Penny's head droops toward her chest.
     const headY = y + (ducking ? 26 : sitting ? 16 : 8);
     ctx.strokeStyle = '#7a4a26';
@@ -1003,13 +1127,13 @@ export function createRenderer(canvas) {
       if (local > 1.15) return;
       const p = local / 1.15;
       const cy = shell.y - Math.sin(p * Math.PI) * 16 + p * p * 26;
-      const radius = 10 + easeOutBounce(Math.min(1, p * 1.15)) * 74;
+      const radius = 12 + easeOutBounce(Math.min(1, p * 1.15)) * 96;
       ctx.save();
       ctx.globalAlpha = (1 - p) * 0.95;
       ctx.strokeStyle = shell.color;
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 3;
       ctx.lineCap = 'round';
-      for (let r = 0; r < 10; r += 1) {
+      for (let r = 0; r < 12; r += 1) {
         const a = (r / 10) * Math.PI * 2 + i * 0.6;
         ctx.beginPath();
         ctx.moveTo(shell.x + Math.cos(a) * radius * 0.36, cy + Math.sin(a) * radius * 0.36);
@@ -1017,12 +1141,12 @@ export function createRenderer(canvas) {
         ctx.stroke();
         ctx.fillStyle = shell.color;
         ctx.beginPath();
-        ctx.arc(shell.x + Math.cos(a) * radius * 1.12, cy + Math.sin(a) * radius * 1.12 + p * 14, 2.2, 0, Math.PI * 2);
+        ctx.arc(shell.x + Math.cos(a) * radius * 1.12, cy + Math.sin(a) * radius * 1.12 + p * 14, 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.fillStyle = '#fff6c9';
       ctx.beginPath();
-      ctx.arc(shell.x, cy, 3, 0, Math.PI * 2);
+      ctx.arc(shell.x, cy, 3.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     });
@@ -1038,6 +1162,11 @@ export function createRenderer(canvas) {
     const bob = f.mode === 'stumble' ? 0 : riding ? Math.sin(state.time * 30) * 1.3 : Math.abs(Math.sin(state.time * 9)) * 6;
     const y = base - FARMER.height - bob;
     ctx.save();
+    // Bramble reads bigger too: 1.18x around his boots, so the chase feels close
+    // without his catch range ever changing.
+    ctx.translate(x + 37, base);
+    ctx.scale(1.18, 1.18);
+    ctx.translate(-(x + 37), -base);
     if (f.mode === 'search') ctx.globalAlpha = 0.92;
     if (riding) {
       // The scooter, drawn under him: exhaust puffs trailing the rear wheel (grey and
@@ -1203,6 +1332,11 @@ export function createRenderer(canvas) {
 
   function drawHazard(h) {
     ctx.save();
+    // Hazards read bigger than their hitboxes, 1.15x around their base, so an oven
+    // or a fence looms in the frame while the collision box stays forgiving.
+    ctx.translate(h.x + h.w / 2, h.y + h.h);
+    ctx.scale(1.15, 1.15);
+    ctx.translate(-(h.x + h.w / 2), -(h.y + h.h));
     if (h.kind === HAZ_BALE) {
       ctx.fillStyle = '#d9a441';
       ctx.beginPath();
@@ -1462,7 +1596,9 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'left';
     }
     // Glide pill beside it while the feather lasts, counting down the untouchable seconds.
-    if (state.glide > 0) {
+    // The glide and dash pills are run information: they hide once the run is over,
+    // so they never crowd the end-screen panel's top edge.
+    if (!state.over && state.glide > 0) {
       ctx.fillStyle = 'rgba(28,18,10,0.6)';
       rr(196, 88, 168, 40, 11);
       ctx.fill();
@@ -1473,6 +1609,29 @@ export function createRenderer(canvas) {
       ctx.font = `bold 19px ${FONT_BODY}`;
       ctx.textAlign = 'left';
       ctx.fillText(`GLIDE ${state.glide.toFixed(1)}s`, 238, 115);
+    }
+    // Dash pill under the progress bar: gold DASH! while the burst runs, a grey
+    // countdown while it recharges, gold DASH READY when it is free to fire.
+    if (!state.over) {
+      const dashing = state.dash > 0;
+      const cooling = !dashing && state.dashCooldown > 0;
+      ctx.fillStyle = dashing ? '#e9b44c' : 'rgba(28,18,10,0.6)';
+      rr(380, 88, 150, 40, 11);
+      ctx.fill();
+      if (!dashing && !cooling) {
+        ctx.strokeStyle = '#e9b44c';
+        ctx.lineWidth = 2;
+        rr(380, 88, 150, 40, 11);
+        ctx.stroke();
+      }
+      ctx.fillStyle = dashing ? '#241a10' : '#ffd94d';
+      ctx.font = `bold 18px ${FONT_BODY}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        dashing ? 'DASH!' : cooling ? `DASH ${state.dashCooldown.toFixed(1)}s` : 'DASH READY',
+        455, 115,
+      );
+      ctx.textAlign = 'left';
     }
     if (state.bannerTime > 0 && state.banner) {
       // The banner slides down into place over the first third of a second, holds, then
@@ -1535,8 +1694,8 @@ export function createRenderer(canvas) {
     }
   }
 
-  function panel(w, h, cx = STAGE.width / 2, cy = STAGE.height / 2) {
-    ctx.fillStyle = 'rgba(26,16,8,0.78)';
+  function panel(w, h, cx = STAGE.width / 2, cy = STAGE.height / 2, alpha = 0.78) {
+    ctx.fillStyle = `rgba(26,16,8,${alpha})`;
     rr(cx - w / 2, cy - h / 2, w, h, 22);
     ctx.fill();
     ctx.strokeStyle = '#e9b44c';
@@ -1546,10 +1705,11 @@ export function createRenderer(canvas) {
   }
 
   function drawTitle(state, best) {
-    // The panel sits a little high, leaving the ground strip under it in view: Penny
-    // runs in place on it (the draw pass scrolls the yard behind her on the title
-    // screen) while Bramble peeks at her from behind a hay bale at the right edge.
-    panel(760, 404, STAGE.width / 2, 352);
+    // The panel is smaller and more see-through than it used to be, and it sits a
+    // little high: the yard lives around it, Penny leaps at its lower left corner
+    // and Bramble chases at the left edge, so the title frame is a scene first
+    // and a menu second. The title itself stays big and gold.
+    panel(680, 360, STAGE.width / 2, 336, 0.62);
     const peekBob = Math.sin(state.time * 1.6) * 4;
     const baleX = 1128;
     const baleBase = STAGE.groundY + 58;
@@ -1581,30 +1741,30 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd94d';
     ctx.font = `bold 64px ${FONT_STACK}`;
-    ctx.fillText('GOBBLE RUN', STAGE.width / 2, 262);
+    ctx.fillText('GOBBLE RUN', STAGE.width / 2, 246);
     ctx.fillStyle = '#ffe9c9';
     ctx.font = `italic 25px ${FONT_STACK}`;
-    ctx.fillText('The Great Coop Breakout', STAGE.width / 2, 300);
+    ctx.fillText('The Great Coop Breakout', STAGE.width / 2, 284);
     ctx.fillStyle = '#e9b44c';
     ctx.font = `bold 14px ${FONT_BODY}`;
-    ctx.fillText('v6 - Full Gobble Edition', STAGE.width / 2, 330);
+    ctx.fillText('v7 - Dash & Depth Edition', STAGE.width / 2, 310);
     ctx.fillStyle = '#ffe9c9';
-    ctx.font = `19px ${FONT_BODY}`;
-    ctx.fillText('Penny the turkey has one hour before she becomes Thanksgiving dinner.', STAGE.width / 2, 364);
-    ctx.fillText('Sprint 1,000 m past Farmer Bramble, his ovens and his falling carving knives,', STAGE.width / 2, 390);
-    ctx.fillText('and slip through the Freedom Gate into the Wild Thicket.', STAGE.width / 2, 416);
+    ctx.font = `18px ${FONT_BODY}`;
+    ctx.fillText('Penny has one hour before she becomes Thanksgiving dinner.', STAGE.width / 2, 338);
+    ctx.fillText('Sprint 1,000 m past Farmer Bramble, his ovens and his falling knives,', STAGE.width / 2, 362);
+    ctx.fillText('and slip through the Freedom Gate into the Wild Thicket.', STAGE.width / 2, 386);
     ctx.fillStyle = '#f6c453';
-    ctx.font = `bold 19px ${FONT_BODY}`;
-    ctx.fillText('SPACE jump x2  ·  DOWN duck  ·  P pause  ·  M mute  ·  CLICK confirm', STAGE.width / 2, 454);
+    ctx.font = `bold 15px ${FONT_BODY}`;
+    ctx.fillText('SPACE jump x2  ·  DOWN duck  ·  SHIFT dash  ·  P pause  ·  M mute  ·  CLICK confirm', STAGE.width / 2, 418);
     ctx.fillStyle = '#fff3d6';
     ctx.font = `bold 24px ${FONT_BODY}`;
     // A gentle blink, slow enough to read as an invitation rather than an alarm.
     ctx.globalAlpha = 0.675 + Math.sin(state.time * 2.4) * 0.325;
-    ctx.fillText('PRESS SPACE TO RUN', STAGE.width / 2, 500);
+    ctx.fillText('PRESS SPACE TO RUN', STAGE.width / 2, 456);
     ctx.globalAlpha = 1;
     if (best.score > 0) {
       ctx.font = `16px ${FONT_BODY}`;
-      ctx.fillText(`BEST ${Math.floor(best.score)}  ·  ${Math.floor(best.metres)} m  ·  GRADE ${best.grade}`, STAGE.width / 2, 534);
+      ctx.fillText(`BEST ${Math.floor(best.score)}  ·  ${Math.floor(best.metres)} m  ·  GRADE ${best.grade}`, STAGE.width / 2, 488);
     }
     ctx.textAlign = 'left';
   }
@@ -1612,33 +1772,34 @@ export function createRenderer(canvas) {
   function drawOver(state, best) {
     // An escaped Penny celebrates centre stage. A caught Penny sits in her net at the
     // left of the frame, so her panel shifts right to leave the net, the farmer and the
-    // dizzy bird in plain view beside it.
+    // dizzy bird in plain view beside it. The panel is smaller and more see-through
+    // than it used to be, so the celebration (or the comic catch) shows around it.
     const cx = state.escaped ? STAGE.width / 2 : 824;
-    panel(780, 510, cx);
+    panel(700, 480, cx, 354, 0.66);
     ctx.textAlign = 'center';
     if (state.escaped) {
       ctx.fillStyle = '#ffd94d';
       ctx.font = `bold 52px ${FONT_STACK}`;
-      ctx.fillText('PARDONED!', cx, 208);
+      ctx.fillText('PARDONED!', cx, 198);
       ctx.fillStyle = '#ffe9c9';
       ctx.font = `21px ${FONT_BODY}`;
-      ctx.fillText('Penny bursts through the Freedom Gate and vanishes into the Thicket.', cx, 360);
-      ctx.fillText('No roast, no gravy, just tall grass and glory.', cx, 390);
+      ctx.fillText('Penny bursts through the Freedom Gate and vanishes into the Thicket.', cx, 344);
+      ctx.fillText('No roast, no gravy, just tall grass and glory.', cx, 372);
     } else {
       ctx.fillStyle = '#e5534b';
       ctx.font = `bold 52px ${FONT_STACK}`;
-      ctx.fillText('CAUGHT!', cx, 208);
+      ctx.fillText('CAUGHT!', cx, 198);
       ctx.fillStyle = '#ffe9c9';
       ctx.font = `21px ${FONT_BODY}`;
-      ctx.fillText(`Farmer Bramble nets Penny at ${Math.floor(state.metres)} m, so close to freedom.`, cx, 360);
-      ctx.fillText('The oven is lit, but there is always one more breakout...', cx, 390);
+      ctx.fillText(`Farmer Bramble nets Penny at ${Math.floor(state.metres)} m, so close to freedom.`, cx, 344);
+      ctx.fillText('The oven is lit, but there is always one more breakout...', cx, 372);
     }
     // The Gobble Grade, stamped big and tilted under the headline: a double ring seal in
     // gold for an S, silver for an A, bronze for a B, plain parchment for a C.
     const grade = gobbleGrade(state);
     const sealColor = grade === 'S' ? '#ffd94d' : grade === 'A' ? '#d7dce4' : grade === 'B' ? '#d98a4a' : '#cbb894';
     ctx.save();
-    ctx.translate(cx, 282);
+    ctx.translate(cx, 272);
     ctx.rotate(-0.13);
     ctx.strokeStyle = sealColor;
     ctx.lineWidth = 5;
@@ -1667,7 +1828,7 @@ export function createRenderer(canvas) {
     ctx.font = `18px ${FONT_BODY}`;
     lines.forEach(([label, value], i) => {
       const colX = i < 3 ? cx - 310 : cx + 60;
-      const y = 438 + (i % 3) * 30;
+      const y = 414 + (i % 3) * 28;
       const last = i === lines.length - 1;
       ctx.fillStyle = last ? '#ffd94d' : '#ffe9c9';
       if (last) ctx.font = `bold 19px ${FONT_BODY}`;
@@ -1682,18 +1843,18 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'center';
     ctx.font = `bold 13px ${FONT_BODY}`;
     ctx.fillStyle = 'rgba(255,233,201,0.65)';
-    ctx.fillText(state.gobbleScore > 0 ? `FULL GOBBLE! +${state.gobbleScore}` : 'GOBBLE LETTERS', cx, 526);
+    ctx.fillText(state.gobbleScore > 0 ? `FULL GOBBLE! +${state.gobbleScore}` : 'GOBBLE LETTERS', cx, 506);
     ctx.font = `bold 25px ${FONT_STACK}`;
     const letterStep = 30;
     const letterStart = cx - ((LETTERS.word.length - 1) * letterStep) / 2;
     for (let i = 0; i < LETTERS.word.length; i += 1) {
       ctx.fillStyle = state.letters && state.letters[i] ? '#ffd94d' : 'rgba(255,243,214,0.30)';
-      ctx.fillText(LETTERS.word[i], letterStart + i * letterStep, 554);
+      ctx.fillText(LETTERS.word[i], letterStart + i * letterStep, 532);
     }
     ctx.fillStyle = '#fff3d6';
     ctx.font = `15px ${FONT_BODY}`;
     if (best.score > 0) {
-      ctx.fillText(`BEST ${Math.floor(best.score)}  ·  ${Math.floor(best.metres)} m  ·  GRADE ${best.grade}`, cx, 578);
+      ctx.fillText(`BEST ${Math.floor(best.score)}  ·  ${Math.floor(best.metres)} m  ·  GRADE ${best.grade}`, cx, 560);
     }
     // The NEW BEST stamp, slammed on at a tilt beside the headline when this very run
     // just rewrote the session record: red ink, double border, no mistaking it.
@@ -1715,7 +1876,7 @@ export function createRenderer(canvas) {
     }
     ctx.fillStyle = '#f6c453';
     ctx.font = `bold 22px ${FONT_BODY}`;
-    ctx.fillText('Press SPACE or click to run again', cx, 596);
+    ctx.fillText('Press SPACE or click to run again', cx, 584);
     ctx.textAlign = 'left';
   }
 
@@ -1810,16 +1971,22 @@ export function createRenderer(canvas) {
       drawHills(art, metres);
       drawProps(art, metres, zoneIdx);
       drawGround(art, metres);
+      drawMidground(art, metres, zoneIdx);
       drawGroundProps(metres, zoneIdx);
       drawRainPuddles(state);
       drawLongShadows(state, world);
       for (const h of world.hazards) if (h.active) drawHazard(h);
       for (const p of world.pickups) if (p.active) drawPickup(p, state.time);
-      if (!titleMode) drawFarmer(state);
+      drawFarmer(state);
       if (titleMode) {
         const savedPhase = state.turkey.runPhase;
         state.turkey.runPhase = state.time * 11;
+        // On the title she leaps at the panel's left edge, not under it: shift her
+        // left so the whole jump reads beside the menu, Bramble right behind her.
+        ctx.save();
+        ctx.translate(-140, 0);
         drawTurkey(state);
+        ctx.restore();
         state.turkey.runPhase = savedPhase;
       } else {
         drawTurkey(state);

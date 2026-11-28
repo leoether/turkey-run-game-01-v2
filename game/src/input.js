@@ -1,7 +1,7 @@
 // Keyboard and mouse input. Held keys are read every step; presses are queued as one-shot
 // actions so a tapped jump is never lost between frames. Controls: Space, ArrowUp or W jumps
-// (press again mid-air for the double jump), ArrowDown or S ducks, P or Esc pauses, M mutes,
-// Enter or a click confirms and restarts. Touch taps jump and a swipe down ducks, for free.
+// (press again mid-air for the double jump), ArrowDown or S ducks, Shift or X dashes,
+// P or Esc pauses, M mutes, Enter or a click confirms and restarts. Touch taps jump and a
 // The speaker button the renderer draws in the top right corner is a real click target:
 // a press inside its box queues only the mute action, never a jump or a confirm.
 
@@ -11,6 +11,7 @@ export const ACT_CONFIRM = 1;
 export const ACT_JUMP = 2;
 export const ACT_PAUSE = 4;
 export const ACT_MUTE = 8;
+export const ACT_DASH = 16;
 
 export function createInput(canvas) {
   const held = { duck: false };
@@ -28,6 +29,10 @@ export function createInput(canvas) {
       case 'KeyP':
       case 'Escape':
         return ACT_PAUSE;
+      case 'ShiftLeft':
+      case 'ShiftRight':
+      case 'KeyX':
+        return ACT_DASH;
       case 'KeyM':
         return ACT_MUTE;
       default:

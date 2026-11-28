@@ -14,7 +14,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } f
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
-import { COMBO, FEATHER, LETTERS, PHOTO_FINISH, RAIN, RUN_LENGTH, RUSH, SCOOTER, ZONES } from './game/src/config.js';
+import { COMBO, DASH, FEATHER, LETTERS, PHOTO_FINISH, RAIN, RUN_LENGTH, RUSH, SCOOTER, ZONES } from './game/src/config.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -82,6 +82,7 @@ console.log('gameplay systems:');
 const systemLines = [
   [FEATHER.marks[0], `at ${FEATHER.marks[0]} m`, 'Golden Feather', `${FEATHER.marks.length} feathers at ${FEATHER.marks.join(', ')} m, each granting ${FEATHER.glideSeconds} s of untouchable glide`],
   [0, 'anywhere', 'Corn combo', `chains inside ${COMBO.windowSeconds} s climb to a x${COMBO.max} multiplier, a hit resets it`],
+  [0, 'anywhere', 'Corn Dash', `Shift or X fires a ${DASH.seconds} s burst at x${DASH.speedFactor} speed, then a ${DASH.cooldownSeconds} s cooldown; speed only, never invulnerability`],
   ...RUSH.stretches.map((stretch) => [
     stretch.from,
     `at ${stretch.from} m`,

@@ -5,7 +5,7 @@
 // knives, keep running through mud. For the caught scene it deliberately dawdles at the
 // start (no input, slow pride) until Farmer Bramble closes in and ends the run.
 
-import { LETTERS, STAGE, TICK, TURKEY } from './config.js';
+import { DASH, LETTERS, STAGE, TICK, TURKEY } from './config.js';
 import {
   EV_CAUGHT, EV_ESCAPED, HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN, gobbleGrade,
 } from './world.js';
@@ -72,6 +72,10 @@ export function stageShot(name, world) {
       s.bannerTime = 0;
       s.farmer.gap = 176;
       s.farmer.mode = 'chase';
+      // Mid Corn Dash: dust at her feet, speed lines streaming, the DASH! pill lit,
+      // the burst still running so the frame catches it, not the cooldown after it.
+      s.dash = 0.3;
+      s.dashCooldown = DASH.cooldownSeconds;
       const t = s.turkey;
       t.jumps = 0;
       t.y = STAGE.groundY - 62;
@@ -154,14 +158,45 @@ export function stageShot(name, world) {
     // by then, so the still shows him on foot beside his catch, scooter forgotten.
     world.state.scooter = 'off';
     for (let i = 0; i < 72; i += 1) world.step(TICK, NO_MOVE);
+    // Comic beat around the panel: a lit ROAST-O-MATIC glowing at the right edge and
+    // a carving knife frozen mid-fall just left of the panel, over the net.
+    const oven = world.hazards.find((h) => !h.active);
+    if (oven) {
+      oven.active = true;
+      oven.kind = HAZ_OVEN;
+      oven.w = 96;
+      oven.h = 104;
+      oven.x = 1206;
+      oven.y = STAGE.groundY - 104 + 56;
+      oven.vy = 0;
+      oven.wobble = 0.5;
+    }
+    const knife = world.hazards.find((h) => !h.active);
+    if (knife) {
+      knife.active = true;
+      knife.kind = HAZ_KNIFE;
+      knife.w = 30;
+      knife.h = 118;
+      knife.x = 428;
+      knife.y = 300;
+      knife.vy = 0;
+      knife.wobble = 0.2;
+    }
     return { screen: SCREEN_OVER, best: DEMO_BEST, escaped: false };
   }
   // Title: the fresh yard as a player first sees it, banner dismissed, but a few
-  // seconds into its idle life: clouds drifted, Penny mid-stride on the scrolling
-  // ground strip under the panel, Bramble peeking from behind his hay bale. The
-  // demo best sits on the panel, the mark every new player is chasing.
+  // seconds into its idle life: clouds drifted, Penny caught mid-leap at the panel's
+  // lower left corner with her wings wide, Bramble charging in from the left edge.
+  // The demo best sits on the panel, the mark every new player is chasing.
   world.state.bannerTime = 0;
   world.state.time = 2.4;
+  const tt = world.state.turkey;
+  tt.jumps = 1;
+  tt.y = STAGE.groundY - TURKEY.height - 108;
+  tt.vy = -260;
+  tt.runPhase = 1.2;
+  world.state.farmer.gap = 148;
+  world.state.farmer.mode = 'chase';
   return { screen: SCREEN_TITLE, best: DEMO_BEST };
 }
 

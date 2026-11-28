@@ -8,11 +8,11 @@
 import { LIVES, TICK, TURKEY } from './config.js';
 import { createRandom } from './random.js';
 import {
-  createWorld, EV_CAUGHT, EV_CLOSE, EV_CORN, EV_DOUBLE, EV_ESCAPED, EV_FEATHER, EV_FULLGOBBLE,
+  createWorld, EV_CAUGHT, EV_CLOSE, EV_CORN, EV_DASH, EV_DOUBLE, EV_ESCAPED, EV_FEATHER, EV_FULLGOBBLE,
   EV_GOLDEN, EV_HURT, EV_JUMP, EV_LETTER, EV_RUSH, EV_SCOOTER, EV_SPUTTER, EV_STUMBLE, EV_ZONE,
   gobbleGrade,
 } from './world.js';
-import { ACT_CONFIRM, ACT_JUMP, ACT_MUTE, ACT_PAUSE, createInput } from './input.js';
+import { ACT_CONFIRM, ACT_DASH, ACT_JUMP, ACT_MUTE, ACT_PAUSE, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createParticles } from './particles.js';
 import {
@@ -65,6 +65,7 @@ function runGame() {
   let accumulator = 0;
   let last = performance.now();
   let jumpQueued = false;
+  let dashQueued = false;
   let dustTimer = 0;
 
   function announce(message) {
@@ -105,6 +106,11 @@ function runGame() {
     const t = world.state.turkey;
     if (events & EV_JUMP) audio.jump();
     if (events & EV_DOUBLE) audio.doubleJump();
+    if (events & EV_DASH) {
+      audio.jump();
+      particles.dust(TURKEY.x + 10, 672, world.state.speed * 2);
+      announce('Corn Dash! A burst of speed.');
+    }
     if (events & EV_CORN) {
       audio.corn(world.state.combo);
       particles.sparkle(360, t.y + 30, false);
@@ -176,11 +182,13 @@ function runGame() {
       return;
     }
     if (actions & ACT_JUMP && screen === SCREEN_PLAY) jumpQueued = true;
+    if (actions & ACT_DASH && screen === SCREEN_PLAY) dashQueued = true;
   }
 
   function stepOnce() {
-    const move = { jump: jumpQueued, duck: input.duckHeld() };
+    const move = { jump: jumpQueued, duck: input.duckHeld(), dash: dashQueued };
     jumpQueued = false;
+    dashQueued = false;
     const before = world.state.lives;
     const wasPhotoFinish = world.state.photoFinish;
     const events = world.step(TICK, move);
@@ -189,6 +197,7 @@ function runGame() {
       announce('Photo finish! The Freedom Gate is right there.');
     }
     if (world.state.glide > 0) particles.trail(TURKEY.x + 8, world.state.turkey.y + 42);
+    if (world.state.dash > 0) particles.dust(TURKEY.x + 6, 672, world.state.speed * 2.2);
     particles.update(TICK);
     dustTimer -= TICK;
     if (screen === SCREEN_PLAY && world.state.turkey.jumps === 0 && dustTimer <= 0) {

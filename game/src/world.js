@@ -4,7 +4,7 @@
 // the two ways a run ends. It never touches the DOM; the renderer only reads state.
 
 import {
-  COMBO, FARMER, FEATHER, HAZARDS, LETTERS, LIVES, PHOTO_FINISH, PICKUPS, POOL, RUN_LENGTH, RUSH, SCORE,
+  COMBO, DASH, FARMER, FEATHER, HAZARDS, LETTERS, LIVES, PHOTO_FINISH, PICKUPS, POOL, RUN_LENGTH, RUSH, SCORE,
   SCOOTER, STAGE, TURKEY, ZONES,
 } from './config.js';
 
@@ -32,6 +32,7 @@ export const EV_SCOOTER = 8192;
 export const EV_SPUTTER = 16384;
 export const EV_LETTER = 32768;
 export const EV_FULLGOBBLE = 65536;
+export const EV_DASH = 131072;
 
 const GROUND_TOP = STAGE.groundY;
 
@@ -163,6 +164,11 @@ export function createWorld(rng) {
     // back), with the seconds left in the current phase.
     scooter: 'off',
     scooterTime: 0,
+    // The Corn Dash: seconds left in the burst, and the cooldown until the next one.
+    // A dash only adds speed, never invulnerability, so it is a tool for gaps and
+    // corn arcs, not a way through a hazard.
+    dash: 0,
+    dashCooldown: 0,
     // The photo finish: true while Penny runs the last PHOTO_FINISH.metres, when the
     // step slows to PHOTO_FINISH.factor and the renderer flies the ribbon.
     photoFinish: false,
@@ -218,6 +224,8 @@ export function createWorld(rng) {
     state.gobbleScore = 0;
     state.scooter = 'off';
     state.scooterTime = 0;
+    state.dash = 0;
+    state.dashCooldown = 0;
     state.photoFinish = false;
     for (const h of hazards) h.active = false;
     for (const p of pickups) p.active = false;
@@ -344,6 +352,8 @@ export function createWorld(rng) {
     } else if (f.mode === 'chase') {
       const settle = FARMER.cruiseGap + Math.sin(state.time * 0.7) * 14;
       f.gap += (settle - f.gap) * Math.min(1, dt * 0.55);
+      // Mid-dash Penny pulls away: the gap opens while the burst lasts.
+      if (state.dash > 0) f.gap += 60 * dt;
       f.gap -= (targetSpeed - TURKEY.runSpeed) * dt * 0.04;
       if (f.lungeCooldown <= 0 && state.metres > 60 && !t.ducking) {
         f.mode = 'lunge';
@@ -381,8 +391,8 @@ export function createWorld(rng) {
   }
 
   /**
-   * Advance one fixed step. `move` is { jump: boolean, duck: boolean } of held or pressed
-   * controls for this step. Returns the event bitmask for sound and announcements.
+   * Advance one fixed step. `move` is { jump: boolean, duck: boolean, dash: boolean }
+   * of held or pressed controls for this step. Returns the event bitmask for sound and announcements.
    */
   function step(dt, move) {
     if (state.over) {
@@ -406,6 +416,15 @@ export function createWorld(rng) {
     if (state.squawkTime > 0) state.squawkTime -= dt;
     if (t.invulnerable > 0) t.invulnerable -= dt;
     if (state.glide > 0) state.glide -= dt;
+    if (state.dash > 0) state.dash -= dt;
+    if (state.dashCooldown > 0) state.dashCooldown -= dt;
+    // A fresh dash press, only when the burst is not already running and the
+    // cooldown has cleared: the burst itself is short, the wait between bursts long.
+    if (move.dash && state.dash <= 0 && state.dashCooldown <= 0) {
+      state.dash = DASH.seconds;
+      state.dashCooldown = DASH.cooldownSeconds;
+      events |= EV_DASH;
+    }
     state.comboPop += dt;
     if (state.comboTimer > 0) {
       state.comboTimer -= dt;
@@ -477,7 +496,8 @@ export function createWorld(rng) {
       t.jumps = 0;
     }
 
-    const speedNow = t.inMud ? state.speed * HAZARDS.mudSlowFactor : state.speed;
+    const dashing = state.dash > 0;
+    const speedNow = (t.inMud ? state.speed * HAZARDS.mudSlowFactor : state.speed) * (dashing ? DASH.speedFactor : 1);
     const dx = speedNow * dt;
     state.metres += dx / 10;
     state.score += SCORE.perMetre * (dx / 10);
