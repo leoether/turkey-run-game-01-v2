@@ -4,7 +4,8 @@
 // the two ways a run ends. It never touches the DOM; the renderer only reads state.
 
 import {
-  FARMER, HAZARDS, LIVES, PICKUPS, POOL, RUN_LENGTH, SCORE, STAGE, TURKEY, ZONES,
+  COMBO, FARMER, FEATHER, HAZARDS, LIVES, PICKUPS, POOL, RUN_LENGTH, RUSH, SCORE, STAGE,
+  TURKEY, ZONES,
 } from './config.js';
 
 export const HAZ_BALE = 'bale';
@@ -25,6 +26,8 @@ export const EV_ESCAPED = 128;
 export const EV_CAUGHT = 256;
 export const EV_STUMBLE = 512;
 export const EV_DUCK = 1024;
+export const EV_FEATHER = 2048;
+export const EV_RUSH = 4096;
 
 const GROUND_TOP = STAGE.groundY;
 
@@ -36,6 +39,18 @@ function hazardSize(kind) {
     case HAZ_KNIFE: return { w: 30, h: 118 };
     default: return { w: HAZARDS.mudWidth, h: 16 };
   }
+}
+
+/**
+ * The Gobble Grade stamped on the end screens: a letter earned from the whole run, the
+ * raw score plus a merit bonus for every cob gathered and every hazard grazed.
+ */
+export function gobbleGrade(state) {
+  const merit = state.score + state.corn * 15 + state.closeCalls * 30;
+  if (merit >= 2900) return 'S';
+  if (merit >= 2200) return 'A';
+  if (merit >= 1500) return 'B';
+  return 'C';
 }
 
 /** Which zone a distance falls in, as an index into ZONES. */
@@ -75,7 +90,18 @@ export function createWorld(rng) {
   }
   const pickups = [];
   for (let i = 0; i < POOL.pickups; i += 1) {
-    pickups.push({ active: false, golden: false, x: 0, y: 0, bob: 0 });
+    pickups.push({ active: false, golden: false, feather: false, x: 0, y: 0, bob: 0 });
+  }
+
+  // The Corn Rush arcs, laid out once: ten cobs per stretch on a smooth rise and fall,
+  // each with the world distance where it waits and the height of the arc at that point.
+  const rushCobs = [];
+  for (const stretch of RUSH.stretches) {
+    for (let i = 0; i < RUSH.cobsPerStretch; i += 1) {
+      const t = RUSH.cobsPerStretch === 1 ? 0 : i / (RUSH.cobsPerStretch - 1);
+      const d = stretch.from + 6 + t * (stretch.to - stretch.from - 12);
+      rushCobs.push({ d, y: GROUND_TOP - 64 - Math.sin(Math.PI * t) * 148, spawned: false });
+    }
   }
 
   const state = {
@@ -100,10 +126,31 @@ export function createWorld(rng) {
     squawkText: 'SQUAWK!',
     closeCalls: 0,
     grazed: new Set(),
+    // Golden Feather glide: seconds left, counted down in step. While it lasts Penny is
+    // untouchable and her falls turn floaty.
+    glide: 0,
+    // Corn combo: the live multiplier, the chain of pickups behind it, the time left to
+    // keep the chain alive, the best multiplier this run, and a pop timer the HUD animates.
+    combo: 1,
+    comboChain: 0,
+    comboTimer: 0,
+    comboBest: 1,
+    comboPop: 9,
+    // Score bookkeeping for the end screen breakdown.
+    cornScore: 0,
+    rushScore: 0,
+    rushClears: 0,
+    // Corn Rush progress: which stretch comes next, whether Penny is inside one, and
+    // whether she has crossed it so far without a scratch.
+    rushIdx: 0,
+    rushActive: false,
+    rushClean: true,
   };
 
   let hazardTimer = 1.1;
   let cornTimer = 1.8;
+  let featherIdx = 0;
+  let rushCursor = 0;
 
   function reset() {
     state.metres = 0;
@@ -132,10 +179,25 @@ export function createWorld(rng) {
     state.squawkTime = 0;
     state.closeCalls = 0;
     state.grazed = new Set();
+    state.glide = 0;
+    state.combo = 1;
+    state.comboChain = 0;
+    state.comboTimer = 0;
+    state.comboBest = 1;
+    state.comboPop = 9;
+    state.cornScore = 0;
+    state.rushScore = 0;
+    state.rushClears = 0;
+    state.rushIdx = 0;
+    state.rushActive = false;
+    state.rushClean = true;
     for (const h of hazards) h.active = false;
     for (const p of pickups) p.active = false;
+    for (const cob of rushCobs) cob.spawned = false;
     hazardTimer = 1.15;
     cornTimer = 1.6;
+    featherIdx = 0;
+    rushCursor = 0;
   }
 
   function spawnHazard() {
@@ -162,15 +224,41 @@ export function createWorld(rng) {
     slot.active = true;
   }
 
-  function spawnCorn() {
+  /** Place a pickup of a given kind at an exact screen position. Returns false when the
+   * pool is full, so callers can simply skip that spawn. */
+  function spawnPickupAt(x, y, kind) {
     const slot = pickups.find((p) => !p.active);
-    if (!slot) return;
-    slot.golden = rng.chance(PICKUPS.goldenChance);
-    slot.x = STAGE.width + 50;
-    const lane = rng.next();
-    slot.y = lane < 0.45 ? GROUND_TOP - 46 : lane < 0.8 ? GROUND_TOP - 132 : GROUND_TOP - 208;
+    if (!slot) return false;
+    slot.golden = kind === 'golden';
+    slot.feather = kind === 'feather';
+    slot.x = x;
+    slot.y = y;
     slot.bob = rng.range(0, Math.PI * 2);
     slot.active = true;
+    return true;
+  }
+
+  function spawnCorn() {
+    const lane = rng.next();
+    const y = lane < 0.45 ? GROUND_TOP - 46 : lane < 0.8 ? GROUND_TOP - 132 : GROUND_TOP - 208;
+    spawnPickupAt(STAGE.width + 50, y, rng.chance(PICKUPS.goldenChance) ? 'golden' : 'corn');
+  }
+
+  /** Distance based spawns, checked once per step: the next Golden Feather mark and the
+   * next Corn Rush cob each appear at the right edge exactly when their world distance
+   * scrolls into view, so they always sit where the route says they should. */
+  function spawnByDistance() {
+    const ahead = (STAGE.width - TURKEY.x) / 10;
+    while (featherIdx < FEATHER.marks.length && state.metres >= FEATHER.marks[featherIdx] - ahead) {
+      const mark = FEATHER.marks[featherIdx];
+      spawnPickupAt(TURKEY.x + (mark - state.metres) * 10, GROUND_TOP + FEATHER.lanes[featherIdx], 'feather');
+      featherIdx += 1;
+    }
+    while (rushCursor < rushCobs.length && state.metres >= rushCobs[rushCursor].d - ahead) {
+      const cob = rushCobs[rushCursor];
+      if (spawnPickupAt(TURKEY.x + (cob.d - state.metres) * 10, cob.y, 'corn')) cob.spawned = true;
+      rushCursor += 1;
+    }
   }
 
   function turkeyBox() {
@@ -181,8 +269,14 @@ export function createWorld(rng) {
 
   function hurt(events) {
     const t = state.turkey;
-    if (t.invulnerable > 0 || state.over) return events;
+    // Gliding on a Golden Feather, Penny cannot be touched at all.
+    if (t.invulnerable > 0 || state.over || state.glide > 0) return events;
     state.lives -= 1;
+    // A hit breaks the corn combo and spoils a clean Corn Rush crossing.
+    state.comboChain = 0;
+    state.combo = 1;
+    state.comboTimer = 0;
+    if (state.rushActive) state.rushClean = false;
     t.invulnerable = TURKEY.invulnerableSeconds;
     state.farmer.gap = Math.min(FARMER.startGap, state.farmer.gap + 90);
     if (state.lives <= 0) {
@@ -229,7 +323,7 @@ export function createWorld(rng) {
         f.modeTime = 0;
       }
     }
-    if (state.turkey.invulnerable <= 0 && f.gap <= FARMER.catchGap) {
+    if (state.turkey.invulnerable <= 0 && state.glide <= 0 && f.gap <= FARMER.catchGap) {
       state.lives = 0;
       state.over = true;
       state.escaped = false;
@@ -251,24 +345,40 @@ export function createWorld(rng) {
     if (state.bannerTime > 0) state.bannerTime -= dt;
     if (state.squawkTime > 0) state.squawkTime -= dt;
     if (t.invulnerable > 0) t.invulnerable -= dt;
+    if (state.glide > 0) state.glide -= dt;
+    state.comboPop += dt;
+    if (state.comboTimer > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) {
+        state.comboTimer = 0;
+        state.comboChain = 0;
+        state.combo = 1;
+      }
+    }
 
     const wasDucking = t.ducking;
     t.ducking = !!move.duck && t.jumps === 0;
     if (t.ducking && !wasDucking) events |= EV_DUCK;
 
+    const gliding = state.glide > 0;
+    const boost = gliding ? FEATHER.jumpBoost : 1;
     if (move.jump) {
       if (t.jumps === 0) {
-        t.vy = -TURKEY.jumpSpeed;
+        t.vy = -TURKEY.jumpSpeed * boost;
         t.jumps = 1;
         t.ducking = false;
         events |= EV_JUMP;
       } else if (t.jumps === 1) {
-        t.vy = -TURKEY.doubleJumpSpeed;
+        t.vy = -TURKEY.doubleJumpSpeed * boost;
         t.jumps = 2;
         events |= EV_DOUBLE;
       }
     }
-    t.vy += TURKEY.gravity * dt;
+    // Gliding turns the fall floaty: gravity fades on the way down and the descent is
+    // capped, so Penny sails over trouble instead of dropping into it.
+    const gravityNow = gliding && t.vy > 0 ? TURKEY.gravity * FEATHER.gravityFactor : TURKEY.gravity;
+    t.vy += gravityNow * dt;
+    if (gliding && t.vy > FEATHER.maxFall) t.vy = FEATHER.maxFall;
     t.y += t.vy * dt;
     const floorY = GROUND_TOP - TURKEY.height;
     if (t.y >= floorY) {
@@ -305,6 +415,32 @@ export function createWorld(rng) {
     if (cornTimer <= 0) {
       spawnCorn();
       cornTimer = rng.range(PICKUPS.cornEveryMin, PICKUPS.cornEveryMax);
+    }
+    spawnByDistance();
+
+    // Corn Rush bookkeeping: entering a stretch starts the clean crossing watch, and
+    // leaving it untouched pays the bonus with a banner and a callout.
+    if (state.rushIdx < RUSH.stretches.length) {
+      const stretch = RUSH.stretches[state.rushIdx];
+      if (!state.rushActive && state.metres >= stretch.from) {
+        state.rushActive = true;
+        state.rushClean = true;
+        state.banner = 'CORN RUSH!';
+        state.bannerTime = 1.4;
+        state.bannerDur = 1.4;
+      } else if (state.rushActive && state.metres >= stretch.to) {
+        state.rushActive = false;
+        state.rushIdx += 1;
+        if (state.rushClean) {
+          state.score += SCORE.rushBonus;
+          state.rushScore += SCORE.rushBonus;
+          state.rushClears += 1;
+          state.banner = `CORN RUSH CLEAR! +${SCORE.rushBonus}`;
+          state.bannerTime = 1.8;
+          state.bannerDur = 1.8;
+          events |= EV_RUSH;
+        }
+      }
     }
 
     t.inMud = false;
@@ -362,16 +498,28 @@ export function createWorld(rng) {
       }
       const cx = p.x + 14;
       const cy = p.y + Math.sin(p.bob) * 5 + 14;
-      if (cx > box.x - 8 && cx < box.x + box.w + 8 && cy > box.y - 8 && cy < box.y + box.h + 10) {
+      const reach = p.feather ? 16 : 8;
+      if (cx > box.x - reach && cx < box.x + box.w + reach && cy > box.y - reach && cy < box.y + box.h + reach + 2) {
         p.active = false;
-        state.corn += 1;
-        if (p.golden) {
-          state.score += SCORE.goldenCorn;
-          events |= EV_GOLDEN;
-        } else {
-          state.score += SCORE.corn;
-          events |= EV_CORN;
+        if (p.feather) {
+          // The Golden Feather: points now, and four seconds of untouchable glide.
+          state.score += SCORE.feather;
+          state.glide = FEATHER.glideSeconds;
+          events |= EV_FEATHER;
+          continue;
         }
+        state.corn += 1;
+        // Every cob feeds the combo chain; the multiplier applies to this cob and the
+        // HUD pop restarts, and the chain has a fresh window to stay alive.
+        state.comboChain += 1;
+        state.combo = Math.min(COMBO.max, Math.max(1, state.comboChain));
+        state.comboBest = Math.max(state.comboBest, state.combo);
+        state.comboTimer = COMBO.windowSeconds;
+        state.comboPop = 0;
+        const points = (p.golden ? SCORE.goldenCorn : SCORE.corn) * state.combo;
+        state.score += points;
+        state.cornScore += points;
+        events |= p.golden ? EV_GOLDEN : EV_CORN;
       }
     }
 

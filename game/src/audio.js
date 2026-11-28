@@ -96,6 +96,16 @@ export function createAudio() {
       tone(1319, t + 0.14, 0.18, 'sine', 0.13);
     },
     closeCall() { blip(1180, 0.12, 'sawtooth', 0.06, 1560); },
+    feather() {
+      if (!ctx || muted) return;
+      const t = ctx.currentTime;
+      [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, t + i * 0.06, 0.16, 'sine', 0.11));
+    },
+    rush() {
+      if (!ctx || muted) return;
+      const t = ctx.currentTime;
+      [392, 494, 587, 784, 988].forEach((f, i) => tone(f, t + i * 0.055, 0.12, 'triangle', 0.12));
+    },
     hurt() {
       if (!ctx) return;
       noise(ctx.currentTime, 0.18, 0.2, 700);

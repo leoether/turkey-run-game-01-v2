@@ -42,6 +42,41 @@ export const SCORE = {
   goldenCorn: 120,
   closeCall: 40,
   zoneClear: 150,
+  feather: 150,
+  rushBonus: 200,
+};
+
+/**
+ * The Golden Feather: a rare pickup waiting at fixed marks along the route, always in a
+ * jump lane so a well timed leap (or a double jump) reaches it. Collecting one gives
+ * GLIDE.seconds of glide: jumps launch higher, the fall turns floaty and slow, and no
+ * hazard or net can touch Penny until it runs out.
+ */
+export const FEATHER = {
+  marks: [165, 455, 690, 895],
+  lanes: [-176, -208, -152, -198],
+  glideSeconds: 4,
+  gravityFactor: 0.34,
+  maxFall: 240,
+  jumpBoost: 1.16,
+};
+
+/**
+ * The corn combo: every cob picked up inside the window keeps the chain alive and raises
+ * the multiplier one step, up to x4. A hit breaks the chain back to x1.
+ */
+export const COMBO = { windowSeconds: 2.5, max: 4 };
+
+/**
+ * Corn Rush stretches: dense arcs of corn laid across these metres, ten cobs on a rising
+ * and falling arc. Cross a whole stretch without taking a hit for the rush bonus.
+ */
+export const RUSH = {
+  stretches: [
+    { from: 315, to: 385 },
+    { from: 755, to: 825 },
+  ],
+  cobsPerStretch: 10,
 };
 
 /** The four zones of the escape, by the metre where each begins. Palettes live in render.js. */

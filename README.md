@@ -14,6 +14,13 @@ the hay bales, fences and roaring Roast-O-Matic ovens, duck under the falling ca
 knives, splash through mud that slows you down, grab corn (golden corn pays five times
 more) and graze past hazards for close-call bonuses.
 
+Three systems deepen the run. Golden Feathers wait at fixed marks along the route:
+snatch one and Penny glides for four seconds, floating high over trouble and completely
+untouchable. Corn picked up in quick succession builds a combo multiplier up to x4 that
+a single hit wipes out. And twice on the route a Corn Rush sign marks a dense arc of
+corn: cross the whole stretch without a scratch for a bonus. Every run ends with a
+score breakdown and a stamped Gobble Grade, from C up to the rare S.
+
 ## Play
 
 ```sh

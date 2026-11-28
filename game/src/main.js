@@ -5,11 +5,11 @@
 // ?seed=N fixes a run's layout. ?shot=title|play|escaped|caught (with &seed=N) stages that
 // scene instead of running the loop, paints it twice and sets window.__shotReady.
 
-import { BEST_KEY, LIVES, TICK } from './config.js';
+import { BEST_KEY, LIVES, TICK, TURKEY } from './config.js';
 import { createRandom } from './random.js';
 import {
-  createWorld, EV_CAUGHT, EV_CLOSE, EV_CORN, EV_DOUBLE, EV_ESCAPED, EV_GOLDEN, EV_HURT,
-  EV_JUMP, EV_STUMBLE, EV_ZONE,
+  createWorld, EV_CAUGHT, EV_CLOSE, EV_CORN, EV_DOUBLE, EV_ESCAPED, EV_FEATHER, EV_GOLDEN,
+  EV_HURT, EV_JUMP, EV_RUSH, EV_STUMBLE, EV_ZONE,
 } from './world.js';
 import { ACT_CONFIRM, ACT_JUMP, ACT_MUTE, ACT_PAUSE, createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -114,6 +114,15 @@ function runGame() {
       audio.golden();
       particles.sparkle(360, t.y + 30, true);
     }
+    if (events & EV_FEATHER) {
+      audio.feather();
+      particles.sparkle(360, t.y + 30, true);
+      announce('Golden feather! Penny glides, untouchable, for 4 seconds.');
+    }
+    if (events & EV_RUSH) {
+      audio.rush();
+      announce('Corn Rush cleared clean! Bonus points.');
+    }
     if (events & EV_CLOSE) {
       audio.closeCall();
       announce('Close call! Bonus points.');
@@ -157,6 +166,7 @@ function runGame() {
     const before = world.state.lives;
     const events = world.step(TICK, move);
     react(events, before);
+    if (world.state.glide > 0) particles.trail(TURKEY.x + 8, world.state.turkey.y + 42);
     particles.update(TICK);
     dustTimer -= TICK;
     if (screen === SCREEN_PLAY && world.state.turkey.jumps === 0 && dustTimer <= 0) {

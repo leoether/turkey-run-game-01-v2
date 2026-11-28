@@ -3,8 +3,8 @@
 // boundary, the turkey and farmer as layered vector characters with run cycles, every hazard
 // kind, corn pickups, HUD, banners, and the title, pause, caught and escaped screens.
 
-import { FARMER, FONT_BODY, FONT_STACK, RUN_LENGTH, SCORE, STAGE, TURKEY, ZONES } from './config.js';
-import { HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN } from './world.js';
+import { FARMER, FONT_BODY, FONT_STACK, RUN_LENGTH, RUSH, SCORE, STAGE, TURKEY, ZONES } from './config.js';
+import { gobbleGrade, HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -409,6 +409,31 @@ export function createRenderer(canvas) {
       ctx.font = `bold 11px ${FONT_BODY}`;
       ctx.fillText(`${mark} m`, mx - 12, STAGE.groundY + 71);
     }
+    // Corn Rush signs: a tall board at the start of each stretch, corn painted on it, so
+    // a player (and a screenshot) can see the bonus run coming.
+    for (const stretch of RUSH.stretches) {
+      const sx = TURKEY.x + (stretch.from - metres) * 10;
+      if (sx < -190 || sx > STAGE.width + 60) continue;
+      ctx.fillStyle = '#5d4630';
+      ctx.fillRect(sx, STAGE.groundY - 96, 8, 152);
+      ctx.fillRect(sx + 62, STAGE.groundY - 96, 8, 152);
+      ctx.fillStyle = '#9a7443';
+      rr(sx - 22, STAGE.groundY - 142, 114, 52, 7);
+      ctx.fill();
+      ctx.strokeStyle = '#5d4023';
+      ctx.lineWidth = 3;
+      rr(sx - 22, STAGE.groundY - 142, 114, 52, 7);
+      ctx.stroke();
+      ctx.fillStyle = '#f6c453';
+      ctx.beginPath();
+      ctx.ellipse(sx + 4, STAGE.groundY - 116, 6, 10, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff3d6';
+      ctx.font = `bold 15px ${FONT_BODY}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('CORN', sx + 18, STAGE.groundY - 122);
+      ctx.fillText('RUSH', sx + 18, STAGE.groundY - 103);
+    }
     // Freedom gate in the last metres.
     if (metres > RUN_LENGTH - 90) {
       const gateX = TURKEY.x + (RUN_LENGTH - metres) * 10;
@@ -432,6 +457,29 @@ export function createRenderer(canvas) {
     const blink = t.invulnerable > 0 && Math.floor(state.time * 14) % 2 === 0;
     ctx.save();
     if (blink) ctx.globalAlpha = 0.35;
+    if (state.glide > 0) {
+      // Gliding on the Golden Feather: a warm glow around Penny and a trail of gold
+      // sparkles streaming behind her, denser the fresher the feather.
+      const glow = ctx.createRadialGradient(x + 46, y + 34, 8, x + 46, y + 34, 92);
+      glow.addColorStop(0, 'rgba(255,217,77,0.4)');
+      glow.addColorStop(1, 'rgba(255,217,77,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 60, y - 60, 220, 190);
+      ctx.fillStyle = '#ffd94d';
+      for (let s = 0; s < 12; s += 1) {
+        const back = ((state.time * 300 + s * 23) % 150);
+        const sx = x + 30 - back;
+        const sy = y + 40 + Math.sin(state.time * 9 + s * 1.7) * 13 - back * 0.08;
+        ctx.globalAlpha = (blink ? 0.35 : 1) * (1 - back / 150) * 0.9;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(state.time * 3 + s);
+        ctx.fillRect(-3.4, -1.2, 6.8, 2.4);
+        ctx.fillRect(-1.2, -3.4, 2.4, 6.8);
+        ctx.restore();
+      }
+      ctx.globalAlpha = blink ? 0.35 : 1;
+    }
     const legSwing = Math.sin(t.runPhase) * (t.jumps === 0 ? 13 : 3);
     ctx.strokeStyle = '#e08a2e';
     ctx.lineWidth = 6;
@@ -463,17 +511,33 @@ export function createRenderer(canvas) {
     ctx.ellipse(x + 50, y + 42, 24, 15, 0, 0, Math.PI * 2);
     ctx.fill();
     // Wing: a run-cycle flap on the ground (two beats per stride), flapping harder airborne.
+    // Gliding, both wings spread wide and hold, riding the feather's lift.
     const wingLift = t.jumps > 0
       ? Math.sin(state.time * 26) * 10
       : Math.sin(t.runPhase * 2) * 6 + Math.sin(t.runPhase) * 2;
-    ctx.fillStyle = '#6f4525';
-    ctx.beginPath();
-    ctx.ellipse(x + 42, y + 36 + wingLift * 0.3, 19, 10, -0.5 - wingLift * 0.05, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#7d5130';
-    ctx.beginPath();
-    ctx.ellipse(x + 38, y + 40 + wingLift * 0.3, 13, 7, -0.4 - wingLift * 0.05, 0, Math.PI * 2);
-    ctx.fill();
+    if (state.glide > 0) {
+      const spread = Math.sin(state.time * 7) * 3;
+      ctx.fillStyle = '#6f4525';
+      ctx.beginPath();
+      ctx.ellipse(x + 30, y + 20 + spread * 0.3, 27, 10, -0.95, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(x + 58, y + 16 - spread * 0.3, 24, 9, -0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#7d5130';
+      ctx.beginPath();
+      ctx.ellipse(x + 34, y + 24 + spread * 0.3, 17, 7, -0.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#6f4525';
+      ctx.beginPath();
+      ctx.ellipse(x + 42, y + 36 + wingLift * 0.3, 19, 10, -0.5 - wingLift * 0.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#7d5130';
+      ctx.beginPath();
+      ctx.ellipse(x + 38, y + 40 + wingLift * 0.3, 13, 7, -0.4 - wingLift * 0.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Her lucky red scarf: a band at the neck and a tail that streams and flutters behind
     // her, harder the faster she runs.
     const speedF = Math.min(1.6, state.speed / TURKEY.runSpeed);
@@ -745,6 +809,45 @@ export function createRenderer(canvas) {
     const bobY = p.y + Math.sin(p.bob) * 5;
     ctx.save();
     ctx.translate(p.x + 14, bobY + 14);
+    if (p.feather) {
+      // The Golden Feather, drawn big and glowing so it reads at a glance: a pulsing halo,
+      // a bright gold plume with a pale quill, and sparkles orbiting it.
+      const pulse = 1 + Math.sin(time * 5 + p.bob) * 0.08;
+      ctx.fillStyle = 'rgba(255,217,77,0.28)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 30 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,236,160,0.5)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 20 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.rotate(-0.6 + Math.sin(time * 2.4 + p.bob) * 0.12);
+      ctx.fillStyle = '#ffd94d';
+      ctx.beginPath();
+      ctx.ellipse(0, -4, 9, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f2b53a';
+      ctx.beginPath();
+      ctx.ellipse(3.5, -2, 5.5, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fff3d6';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, 18);
+      ctx.lineTo(0, -22);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#fff6c9';
+      for (let s = 0; s < 3; s += 1) {
+        const a = time * 2.6 + p.bob + s * 2.1;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 24, Math.sin(a) * 15, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
     if (p.golden) {
       ctx.fillStyle = 'rgba(255,217,77,0.35)';
       ctx.beginPath();
@@ -809,6 +912,42 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#fff3d6';
     ctx.font = `12px ${FONT_BODY}`;
     ctx.fillText(`BEST ${Math.floor(best)}`, 1030, 40);
+    // Combo pill under the score box: the live multiplier, popping each time it grows,
+    // with a shrinking bar showing how long the chain has left to live.
+    if (state.combo >= 2 && state.comboTimer > 0) {
+      const pop = state.comboPop < 0.28 ? 1 + (0.28 - state.comboPop) * 1.1 : 1;
+      ctx.save();
+      ctx.translate(96, 108);
+      ctx.scale(pop, pop);
+      ctx.fillStyle = 'rgba(28,18,10,0.6)';
+      rr(-78, -20, 156, 40, 11);
+      ctx.fill();
+      ctx.fillStyle = '#ffd94d';
+      ctx.font = `bold 21px ${FONT_BODY}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`COMBO x${state.combo}`, 0, 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      rr(-58, 9, 116, 5, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#e9b44c';
+      rr(-58, 9, Math.max(5, 116 * (state.comboTimer / 2.5)), 5, 2.5);
+      ctx.fill();
+      ctx.restore();
+      ctx.textAlign = 'left';
+    }
+    // Glide pill beside it while the feather lasts, counting down the untouchable seconds.
+    if (state.glide > 0) {
+      ctx.fillStyle = 'rgba(28,18,10,0.6)';
+      rr(196, 88, 168, 40, 11);
+      ctx.fill();
+      ctx.fillStyle = '#ffd94d';
+      ctx.beginPath();
+      ctx.ellipse(222, 108, 5.5, 12, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `bold 19px ${FONT_BODY}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`GLIDE ${state.glide.toFixed(1)}s`, 238, 115);
+    }
     if (state.bannerTime > 0 && state.banner) {
       // The banner slides down into place over the first third of a second, holds, then
       // fades in its last half second. Zone changes announce themselves the same way.
@@ -874,33 +1013,76 @@ export function createRenderer(canvas) {
   }
 
   function drawOver(state, best) {
-    panel(720, 400);
+    panel(780, 510);
     ctx.textAlign = 'center';
     if (state.escaped) {
       ctx.fillStyle = '#ffd94d';
       ctx.font = `bold 52px ${FONT_STACK}`;
-      ctx.fillText('PARDONED!', STAGE.width / 2, 262);
+      ctx.fillText('PARDONED!', STAGE.width / 2, 208);
       ctx.fillStyle = '#ffe9c9';
       ctx.font = `21px ${FONT_BODY}`;
-      ctx.fillText('Penny bursts through the Freedom Gate and vanishes into the Thicket.', STAGE.width / 2, 306);
-      ctx.fillText('No roast, no gravy, just tall grass and glory.', STAGE.width / 2, 336);
+      ctx.fillText('Penny bursts through the Freedom Gate and vanishes into the Thicket.', STAGE.width / 2, 360);
+      ctx.fillText('No roast, no gravy, just tall grass and glory.', STAGE.width / 2, 390);
     } else {
       ctx.fillStyle = '#e5534b';
       ctx.font = `bold 52px ${FONT_STACK}`;
-      ctx.fillText('CAUGHT!', STAGE.width / 2, 262);
+      ctx.fillText('CAUGHT!', STAGE.width / 2, 208);
       ctx.fillStyle = '#ffe9c9';
       ctx.font = `21px ${FONT_BODY}`;
-      ctx.fillText(`Farmer Bramble nets Penny at ${Math.floor(state.metres)} m, so close to freedom.`, STAGE.width / 2, 306);
-      ctx.fillText('The oven is lit, but there is always one more breakout...', STAGE.width / 2, 336);
+      ctx.fillText(`Farmer Bramble nets Penny at ${Math.floor(state.metres)} m, so close to freedom.`, STAGE.width / 2, 360);
+      ctx.fillText('The oven is lit, but there is always one more breakout...', STAGE.width / 2, 390);
     }
-    ctx.fillStyle = '#fff3d6';
-    ctx.font = `bold 26px ${FONT_BODY}`;
-    ctx.fillText(`Score ${Math.floor(state.score)}    Corn ${state.corn}    Close calls ${state.closeCalls}`, STAGE.width / 2, 392);
+    // The Gobble Grade, stamped big and tilted under the headline: a double ring seal in
+    // gold for an S, silver for an A, bronze for a B, plain parchment for a C.
+    const grade = gobbleGrade(state);
+    const sealColor = grade === 'S' ? '#ffd94d' : grade === 'A' ? '#d7dce4' : grade === 'B' ? '#d98a4a' : '#cbb894';
+    ctx.save();
+    ctx.translate(STAGE.width / 2, 282);
+    ctx.rotate(-0.13);
+    ctx.strokeStyle = sealColor;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 52, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 43, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = sealColor;
+    ctx.font = `bold 44px ${FONT_STACK}`;
+    ctx.fillText(grade, 0, 10);
+    ctx.font = `bold 10.5px ${FONT_BODY}`;
+    ctx.fillText('GOBBLE GRADE', 0, 30);
+    ctx.restore();
+    // The score breakdown, two columns of honest bookkeeping: where every point came from.
+    const lines = [
+      [`Distance, ${Math.floor(state.metres)} m`, `+${Math.floor(state.metres * SCORE.perMetre)}`],
+      [`Corn, ${state.corn} cobs`, `+${state.cornScore}`],
+      [`Close calls, ${state.closeCalls}`, `+${state.closeCalls * SCORE.closeCall}`],
+      [`Best combo`, `x${state.comboBest}`],
+      [`Corn Rush, ${state.rushClears} clear`, `+${state.rushScore}`],
+      [`TOTAL SCORE`, `${Math.floor(state.score)}`],
+    ];
     ctx.font = `18px ${FONT_BODY}`;
-    ctx.fillText(`Best ${Math.floor(Math.max(best, state.score))}`, STAGE.width / 2, 424);
+    lines.forEach(([label, value], i) => {
+      const colX = i < 3 ? 330 : 700;
+      const y = 438 + (i % 3) * 30;
+      const last = i === lines.length - 1;
+      ctx.fillStyle = last ? '#ffd94d' : '#ffe9c9';
+      if (last) ctx.font = `bold 19px ${FONT_BODY}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(label, colX, y);
+      ctx.textAlign = 'right';
+      ctx.fillText(value, colX + 250, y);
+      if (last) ctx.font = `18px ${FONT_BODY}`;
+    });
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff3d6';
+    ctx.font = `16px ${FONT_BODY}`;
+    ctx.fillText(`Best ${Math.floor(Math.max(best, state.score))}`, STAGE.width / 2, 552);
     ctx.fillStyle = '#f6c453';
     ctx.font = `bold 22px ${FONT_BODY}`;
-    ctx.fillText('Press SPACE or click to run again', STAGE.width / 2, 478);
+    ctx.fillText('Press SPACE or click to run again', STAGE.width / 2, 592);
     ctx.textAlign = 'left';
   }
 

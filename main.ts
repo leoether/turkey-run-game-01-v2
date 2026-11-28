@@ -14,7 +14,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } f
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
-import { RUN_LENGTH, ZONES } from './game/src/config.js';
+import { COMBO, FEATHER, RUN_LENGTH, RUSH, ZONES } from './game/src/config.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -72,3 +72,18 @@ for (let i = 0; i < ZONES.length; i += 1) {
   const share = Math.round((span / RUN_LENGTH) * 100);
   console.log(`  ${ZONES[i].name.padEnd(nameWidth)}  ${ZONES[i].from} m to ${end} m (${span} m, ${share}% of the run)`);
 }
+
+// Gameplay systems summary: the three systems layered over the run, again read straight
+// from the game's own tuning: the Golden Feather glide, the corn combo, and Corn Rush.
+// Labels are padded into one column, the same tidiness as the route listing above.
+console.log('gameplay systems:');
+const systemLines = [
+  ['Golden Feather', `${FEATHER.marks.length} feathers at ${FEATHER.marks.join(', ')} m, each granting ${FEATHER.glideSeconds} s of untouchable glide`],
+  ['Corn combo', `chains inside ${COMBO.windowSeconds} s climb to a x${COMBO.max} multiplier, a hit resets it`],
+  ...RUSH.stretches.map((stretch) => [
+    'Corn Rush',
+    `${RUSH.cobsPerStretch} cobs arced from ${stretch.from} m to ${stretch.to} m, clear it untouched for the bonus`,
+  ]),
+];
+const labelWidth = Math.max(...systemLines.map(([label]) => label.length));
+for (const [label, detail] of systemLines) console.log(`  ${label.padEnd(labelWidth)}  ${detail}`);

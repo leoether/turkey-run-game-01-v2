@@ -40,6 +40,12 @@ export function createParticles() {
         spawn(x + (i - 1) * 16, y - 8, (i - 1) * 30, -34, 1.45, 10, '#e8dcc2', 130, 0.985);
       }
     },
+    trail(x, y) {
+      // Golden sparkles shed while Penny glides on the feather: two per step, drifting
+      // back and fading fast, so the air behind her shimmers gold.
+      spawn(x, y, -130, 16, 0.45, 4, '#ffd94d', 0, 0.94);
+      spawn(x - 7, y + 11, -95, -18, 0.34, 3, '#fff3b0', 0, 0.94);
+    },
     confetti(x, y) {
       const colors = ['#d97b2f', '#a03d2a', '#e9b44c', '#5d7d3a', '#f3e9d2'];
       for (let i = 0; i < 46; i += 1) {
