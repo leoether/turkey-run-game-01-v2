@@ -1,0 +1,61 @@
+// Gobble Run: The Great Coop Breakout, a make.fun turkey-run-game-01 entry (Node 22, standard
+// library only). The game itself lives in game/ as plain static files a desktop browser loads
+// fully offline: game/index.html plus its ES modules, no library, no network request. This
+// program is the hand-in: it copies game/ and screenshots/ from beside this file into the
+// output directory and writes dossier.json there with buildDossier from the vendored make.fun
+// library, exactly the shape the gate rebuilds and compares byte for byte.
+//
+// Run it bare, no flags:
+//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output. Serve the game locally with
+// `node serve.ts`, then open http://localhost:8080.
+
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-game.ts';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// The gate's own caps, mirrored so a hand-in this program writes is one the scorer accepts:
+// at most 4 screenshots and 256 KiB each, at most 993 entries and 48 MiB under game/, no path
+// under game/ longer than 1000 bytes, and the dossier text capped at 160 KiB.
+const DOSSIER_LIMITS = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
+
+mkdirSync(out, { recursive: true });
+cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+mkdirSync(join(out, 'screenshots'), { recursive: true });
+if (existsSync(join(here, 'screenshots'))) {
+  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+}
+
+writeFileSync(join(out, 'dossier.json'), buildDossier(out, DOSSIER_LIMITS));
+
+// Hand-in summary: a short, deterministic inventory of what was handed in, printed for the
+// human running this outside the grader. It walks the output in sorted order and counts
+// files and bytes only (never timestamps), so two runs of this program print the same lines
+// as well as writing the same bytes.
+function inventory(dir) {
+  const entries = [];
+  const walk = (current) => {
+    for (const name of readdirSync(current).sort()) {
+      const full = join(current, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else entries.push({ path: relative(dir, full), bytes: statSync(full).size });
+    }
+  };
+  walk(dir);
+  return entries;
+}
+
+const handedIn = inventory(out);
+const totalBytes = handedIn.reduce((sum, entry) => sum + entry.bytes, 0);
+console.log(`gobble-run hand-in: ${handedIn.length} files, ${totalBytes} bytes`);
+for (const entry of handedIn) console.log(`  ${entry.path} (${entry.bytes} bytes)`);

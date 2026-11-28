@@ -1,0 +1,79 @@
+// Gobble Run tuning: every distance, speed, colour and zone boundary lives here so the world,
+// the renderer and the screenshot autopilot all read the same numbers. The playfield is a fixed
+// 1280x720 logical stage; the renderer letterboxes it onto whatever window it is given.
+
+export const STAGE = { width: 1280, height: 720, groundY: 618, horizonY: 402 };
+
+/** Fixed simulation step in seconds: 60 updates a second at any display rate. */
+export const TICK = 1 / 60;
+
+/** Metres from the coop door to the freedom gate at the edge of the Wild Thicket. */
+export const RUN_LENGTH = 1000;
+
+export const TURKEY = {
+  x: 330,
+  width: 86,
+  height: 62,
+  runSpeed: 305,
+  jumpSpeed: 905,
+  doubleJumpSpeed: 790,
+  gravity: 2350,
+  duckHeight: 40,
+  invulnerableSeconds: 1.6,
+};
+
+export const FARMER = {
+  startGap: 255,
+  cruiseGap: 168,
+  lungeGap: 118,
+  catchGap: 34,
+  chaseSpeed: 11.5,
+  lungeSpeed: 30,
+  stumbleSeconds: 1.15,
+  width: 74,
+  height: 132,
+};
+
+export const LIVES = 3;
+
+export const SCORE = {
+  perMetre: 2,
+  corn: 25,
+  goldenCorn: 120,
+  closeCall: 40,
+  zoneClear: 150,
+};
+
+/** The four zones of the escape, by the metre where each begins. Palettes live in render.js. */
+export const ZONES = [
+  { name: 'Sunrise Coop Yard', from: 0 },
+  { name: 'Pumpkin Hollow', from: 250 },
+  { name: 'Harvest Kitchen Row', from: 520 },
+  { name: 'Wild Thicket Gate', from: 780 },
+];
+
+export const HAZARDS = {
+  spawnEveryMin: 0.92,
+  spawnEveryMax: 1.55,
+  knifeFallSpeed: 430,
+  ovenWidth: 96,
+  baleWidth: 88,
+  fenceWidth: 104,
+  mudWidth: 150,
+  mudSlowFactor: 0.45,
+};
+
+export const PICKUPS = {
+  cornEveryMin: 1.5,
+  cornEveryMax: 2.9,
+  goldenChance: 0.14,
+};
+
+/** How many hazards and pickups can be alive at once; both pools are allocated once at boot. */
+export const POOL = { hazards: 40, pickups: 28, particles: 260 };
+
+export const FONT_STACK = 'Georgia, "Times New Roman", serif';
+export const FONT_BODY = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+/** localStorage key for the best score between visits. */
+export const BEST_KEY = 'gobble-run.best';
