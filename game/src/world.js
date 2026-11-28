@@ -95,6 +95,9 @@ export function createWorld(rng) {
     farmer: { gap: FARMER.startGap, mode: 'chase', modeTime: 0, lungeCooldown: 2.2 },
     banner: '',
     bannerTime: 0,
+    bannerDur: 2.2,
+    squawkTime: 0,
+    squawkText: 'SQUAWK!',
     closeCalls: 0,
     grazed: new Set(),
   };
@@ -125,6 +128,8 @@ export function createWorld(rng) {
     state.farmer.lungeCooldown = 2.2;
     state.banner = 'The coop door is open. RUN, Penny!';
     state.bannerTime = 2.6;
+    state.bannerDur = 2.6;
+    state.squawkTime = 0;
     state.closeCalls = 0;
     state.grazed = new Set();
     for (const h of hazards) h.active = false;
@@ -244,6 +249,7 @@ export function createWorld(rng) {
     const t = state.turkey;
 
     if (state.bannerTime > 0) state.bannerTime -= dt;
+    if (state.squawkTime > 0) state.squawkTime -= dt;
     if (t.invulnerable > 0) t.invulnerable -= dt;
 
     const wasDucking = t.ducking;
@@ -286,6 +292,7 @@ export function createWorld(rng) {
       state.score += SCORE.zoneClear;
       state.banner = ZONES[newZone].name + '!';
       state.bannerTime = 2.2;
+      state.bannerDur = 2.2;
       events |= EV_ZONE;
     }
 
@@ -325,6 +332,9 @@ export function createWorld(rng) {
             state.grazed.add(h);
             state.closeCalls += 1;
             state.score += SCORE.closeCall;
+            // Penny squawks with joy for a moment; the renderer draws her bubble.
+            state.squawkTime = 1.15;
+            state.squawkText = state.closeCalls % 3 === 0 ? 'TOO SLOW, BRAMBLE!' : 'SQUAWK!';
             events |= EV_CLOSE;
           }
         }

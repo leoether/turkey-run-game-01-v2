@@ -5,7 +5,7 @@
 // knives, keep running through mud. For the caught scene it deliberately dawdles at the
 // start (no input, slow pride) until Farmer Bramble closes in and ends the run.
 
-import { TICK, TURKEY } from './config.js';
+import { STAGE, TICK, TURKEY } from './config.js';
 import {
   EV_CAUGHT, EV_ESCAPED, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN,
 } from './world.js';
@@ -52,10 +52,33 @@ export function stageShot(name, world) {
     let events = 0;
     for (let i = 0; i < 60 * 40 && !world.state.over && world.state.metres < 605; i += 1) events = playStep(world);
     void events;
-    // Frame the still: Bramble fully in shot, mid-chase, whatever the last lunge left.
+    // Frame the still: Bramble fully in shot mid-lunge with his net swinging out, a carving
+    // knife frozen mid-fall ahead of Penny, a corn cob in reach, and Penny squawking from
+    // her last close call, all inside the prop-dense Kitchen Row scene the autopilot reached.
     if (!world.state.over) {
-      world.state.farmer.gap = 188;
-      world.state.farmer.mode = 'chase';
+      world.state.farmer.gap = 205;
+      world.state.farmer.mode = 'lunge';
+      world.state.squawkTime = 1.05;
+      world.state.squawkText = 'SQUAWK!';
+      const knife = world.hazards.find((h) => !h.active);
+      if (knife) {
+        knife.active = true;
+        knife.kind = HAZ_KNIFE;
+        knife.x = TURKEY.x + 305;
+        knife.y = 128;
+        knife.w = 30;
+        knife.h = 118;
+        knife.vy = 0;
+        knife.wobble = 0.6;
+      }
+      const corn = world.pickups.find((p) => !p.active);
+      if (corn) {
+        corn.active = true;
+        corn.golden = true;
+        corn.x = TURKEY.x + 168;
+        corn.y = STAGE.groundY - 196;
+        corn.bob = 1.2;
+      }
     }
     return { screen: world.state.over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
   }

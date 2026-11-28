@@ -31,8 +31,13 @@ export function createParticles() {
       }
     },
     feathers(x, y) {
-      for (let i = 0; i < 14; i += 1) {
-        spawn(x, y, (i - 7) * 26, -60 - (i % 5) * 34, 0.85, 6, i % 3 ? '#f3e9d2' : '#b4562f', 300, 0.96);
+      // A proper burst on a hit: a fast ring of small feathers plus three big slow ones
+      // that hang in the air a moment before they drift down.
+      for (let i = 0; i < 20; i += 1) {
+        spawn(x, y, (i - 10) * 24, -70 - (i % 5) * 36, 0.9, 6, i % 3 ? '#f3e9d2' : '#b4562f', 300, 0.96);
+      }
+      for (let i = 0; i < 3; i += 1) {
+        spawn(x + (i - 1) * 16, y - 8, (i - 1) * 30, -34, 1.45, 10, '#e8dcc2', 130, 0.985);
       }
     },
     confetti(x, y) {

@@ -14,6 +14,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } f
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
+import { RUN_LENGTH, ZONES } from './game/src/config.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -59,3 +60,15 @@ const handedIn = inventory(out);
 const totalBytes = handedIn.reduce((sum, entry) => sum + entry.bytes, 0);
 console.log(`gobble-run hand-in: ${handedIn.length} files, ${totalBytes} bytes`);
 for (const entry of handedIn) console.log(`  ${entry.path} (${entry.bytes} bytes)`);
+
+// Per-zone summary: the escape route the hand-in contains, zone by zone, read from the
+// game's own tuning so this listing can never drift from the run itself. Columns are
+// padded to the widest zone name, and each line gives the span and its share of the run.
+console.log('route by zone:');
+const nameWidth = Math.max(...ZONES.map((zone) => zone.name.length));
+for (let i = 0; i < ZONES.length; i += 1) {
+  const end = i + 1 < ZONES.length ? ZONES[i + 1].from : RUN_LENGTH;
+  const span = end - ZONES[i].from;
+  const share = Math.round((span / RUN_LENGTH) * 100);
+  console.log(`  ${ZONES[i].name.padEnd(nameWidth)}  ${ZONES[i].from} m to ${end} m (${span} m, ${share}% of the run)`);
+}

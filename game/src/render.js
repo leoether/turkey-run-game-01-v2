@@ -57,14 +57,32 @@ export function createRenderer(canvas) {
     ctx.roundRect(x, y, w, h, r);
   }
 
-  function drawSky(art, metres) {
+  function drawSky(art, metres, time, zoneIdx) {
     const grad = ctx.createLinearGradient(0, 0, 0, STAGE.horizonY);
     grad.addColorStop(0, art.sky[0]);
     grad.addColorStop(1, art.sky[1]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, STAGE.width, STAGE.horizonY + 4);
-    // Sun, low and big, drifting slowly against the run.
+    // Sun, low and big, drifting slowly against the run. In the Coop Yard it throws soft
+    // rays that breathe with the time of day; later zones keep just the glow.
     const sunX = 1050 - (metres * 0.6) % 300;
+    if (zoneIdx === 0) {
+      ctx.save();
+      ctx.translate(sunX, 128);
+      ctx.rotate(Math.sin(time * 0.24) * 0.05);
+      ctx.fillStyle = 'rgba(255,240,190,0.16)';
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2 + time * 0.03;
+        const len = 118 + Math.sin(time * 0.9 + i * 1.7) * 16;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a - 0.09) * 58, Math.sin(a - 0.09) * 58);
+        ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+        ctx.lineTo(Math.cos(a + 0.09) * 58, Math.sin(a + 0.09) * 58);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     ctx.fillStyle = 'rgba(255,236,170,0.9)';
     ctx.beginPath();
     ctx.arc(sunX, 128, 52, 0, Math.PI * 2);
@@ -73,15 +91,66 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(sunX, 128, 84, 0, Math.PI * 2);
     ctx.fill();
-    // Clouds: three soft puffs on the slowest layer.
+    // Clouds: five soft puffs on the slowest layer, drifting on the breeze as well as
+    // scrolling against the run, each bobbing a little so the sky never sits still.
     ctx.fillStyle = 'rgba(255,244,224,0.75)';
-    for (let i = 0; i < 3; i += 1) {
-      const cx = ((i * 470 + 140 - metres * 1.2) % (STAGE.width + 260) + STAGE.width + 260) % (STAGE.width + 260) - 130;
-      const cy = 66 + i * 44;
+    for (let i = 0; i < 5; i += 1) {
+      const drift = metres * 1.2 + time * (7 + i * 2.3);
+      const cx = ((i * 330 + 140 - drift) % (STAGE.width + 260) + STAGE.width + 260) % (STAGE.width + 260) - 130;
+      const cy = 52 + (i % 3) * 46 + Math.sin(time * 0.5 + i * 2.1) * 5;
+      const s = 0.75 + (i % 3) * 0.22;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, 62, 20, 0, 0, Math.PI * 2);
-      ctx.ellipse(cx + 40, cy + 6, 44, 16, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, 62 * s, 20 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 40 * s, cy + 6 * s, 44 * s, 16 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - 38 * s, cy + 8 * s, 36 * s, 13 * s, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // A loose flock crosses high up every so often, wings beating, Coop Yard and Hollow only.
+    if (zoneIdx <= 1) {
+      const cycle = 19;
+      const phase = (time % cycle) / cycle;
+      if (phase < 0.34) {
+        const fx = -140 + phase / 0.34 * (STAGE.width + 320);
+        const fy = 74 + Math.sin(time * 0.8) * 9;
+        ctx.strokeStyle = 'rgba(70,44,26,0.8)';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        for (let b = 0; b < 4; b += 1) {
+          const bx = fx - b * 44 + (b % 2) * 16;
+          const by = fy + b * 15 + Math.sin(time * 3 + b) * 3;
+          const flap = Math.sin(time * 11 + b * 1.3) * 6;
+          ctx.beginPath();
+          ctx.moveTo(bx - 11, by - flap);
+          ctx.quadraticCurveTo(bx - 4, by + 3, bx, by);
+          ctx.quadraticCurveTo(bx + 4, by + 3, bx + 11, by - flap);
+          ctx.stroke();
+        }
+      }
+    }
+    // Zone weather: leaves shake loose and tumble through the Wild Thicket, and fine dust
+    // motes hang and drift in the hot air of Kitchen Row.
+    if (zoneIdx === 3) {
+      for (let i = 0; i < 13; i += 1) {
+        const fall = (i * 131 + time * (34 + (i % 4) * 9)) % (STAGE.horizonY + 90);
+        const lx = ((i * 197 + Math.sin(time * 0.9 + i * 2.4) * 34 - metres * 2.2) % (STAGE.width + 60) + STAGE.width + 60) % (STAGE.width + 60) - 30;
+        ctx.save();
+        ctx.translate(lx, fall - 30);
+        ctx.rotate(time * (1.1 + (i % 3) * 0.5) + i);
+        ctx.fillStyle = i % 3 ? 'rgba(146,166,84,0.85)' : 'rgba(201,150,62,0.85)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 9, 4.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (zoneIdx === 2) {
+      ctx.fillStyle = 'rgba(255,226,170,0.5)';
+      for (let i = 0; i < 22; i += 1) {
+        const mx = ((i * 89 + time * (9 + (i % 5) * 2.6)) % (STAGE.width + 30) + STAGE.width + 30) % (STAGE.width + 30) - 15;
+        const my = 60 + ((i * 67 + Math.sin(time * 0.7 + i * 1.9) * 16) % 320);
+        ctx.beginPath();
+        ctx.arc(mx, my, 1.6 + (i % 3) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -198,6 +267,106 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Near layer, scrolling at full ground speed: a dense shuffle of small props so no stretch
+  // of the run ever looks empty. The variant hash is stable per world slot, so props do not
+  // flicker or change identity as they cross the screen.
+  function drawGroundProps(metres, zoneIdx) {
+    const spacing = 118;
+    const base = STAGE.groundY + 52;
+    const offset = (metres * 10) % spacing;
+    for (let x = -spacing; x < STAGE.width + spacing; x += spacing) {
+      const slot = Math.floor((metres * 10 + x) / spacing);
+      const px = x - offset;
+      const kind = ((slot * 2654435761) >>> 8) % 6;
+      if (kind === 0) {
+        // Grass tuft with seed heads.
+        ctx.strokeStyle = zoneIdx === 3 ? '#5d7040' : '#7a6a34';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let b = -2; b <= 2; b += 1) {
+          ctx.moveTo(px + b * 5, base + 8);
+          ctx.quadraticCurveTo(px + b * 8, base - 12, px + b * 11, base - 22 - Math.abs(b) * -2);
+        }
+        ctx.stroke();
+      } else if (kind === 1) {
+        // Wildflowers on thin stems.
+        const cols = ['#e9b44c', '#e2703a', '#f3e9d2', '#c95d7b'];
+        for (let f = 0; f < 3; f += 1) {
+          const fx = px + f * 15 - 12;
+          ctx.strokeStyle = '#5d7040';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(fx, base + 8);
+          ctx.lineTo(fx + 2, base - 12);
+          ctx.stroke();
+          ctx.fillStyle = cols[(slot + f) % cols.length];
+          ctx.beginPath();
+          ctx.arc(fx + 2, base - 15, 4.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (kind === 2) {
+        // A barrel, banded and shaded.
+        ctx.fillStyle = '#8a5f36';
+        ctx.beginPath();
+        ctx.ellipse(px, base - 8, 17, 21, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#5f4023';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(px, base - 16, 16, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, base + 1, 16.4, 5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (kind === 3) {
+        // A leaning wooden sign with a painted arrow onward.
+        ctx.fillStyle = '#7c5a34';
+        ctx.fillRect(px - 3, base - 34, 6, 42);
+        ctx.save();
+        ctx.translate(px, base - 38);
+        ctx.rotate(-0.05);
+        ctx.fillStyle = '#9a7443';
+        rr(-24, -11, 48, 22, 4);
+        ctx.fill();
+        ctx.fillStyle = '#fff3d6';
+        ctx.beginPath();
+        ctx.moveTo(-13, -3);
+        ctx.lineTo(7, -3);
+        ctx.lineTo(7, -8);
+        ctx.lineTo(17, 0);
+        ctx.lineTo(7, 8);
+        ctx.lineTo(7, 3);
+        ctx.lineTo(-13, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else if (kind === 4) {
+        // A short fence run, rails and three posts.
+        ctx.fillStyle = '#6f4e2c';
+        for (let p = 0; p < 3; p += 1) ctx.fillRect(px - 26 + p * 24, base - 30, 7, 38);
+        ctx.fillStyle = '#86643c';
+        ctx.fillRect(px - 30, base - 26, 66, 6);
+        ctx.fillRect(px - 30, base - 12, 66, 6);
+      } else {
+        // A pumpkin, big in the Hollow, modest elsewhere, with a curling vine.
+        const r = zoneIdx === 1 ? 17 : 12;
+        ctx.fillStyle = '#d96f26';
+        ctx.beginPath();
+        ctx.ellipse(px, base - r + 9, r + 5, r, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#b4562f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(px, base - r + 9, (r + 5) / 2.4, r, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#5d7d3a';
+        ctx.beginPath();
+        ctx.moveTo(px, base - r * 2 + 8);
+        ctx.quadraticCurveTo(px + 9, base - r * 2 - 2, px + 14, base - r * 2 + 5);
+        ctx.stroke();
+      }
+    }
+  }
+
   function drawGround(art, metres) {
     ctx.fillStyle = art.ground;
     ctx.fillRect(0, STAGE.horizonY, STAGE.width, STAGE.height - STAGE.horizonY);
@@ -215,6 +384,30 @@ export function createRenderer(canvas) {
     const postOff = (metres * 10) % postSpacing;
     for (let x = -postSpacing; x < STAGE.width; x += postSpacing) {
       ctx.fillRect(x - postOff, STAGE.groundY + 66, 9, 34);
+    }
+    // Distance marker flags every 250 m: a striped pole and a pennant with the count.
+    for (const mark of [250, 500, 750]) {
+      const mx = TURKEY.x + (mark - metres) * 10;
+      if (mx < -70 || mx > STAGE.width + 70) continue;
+      ctx.fillStyle = '#5d4630';
+      ctx.fillRect(mx, STAGE.groundY - 66, 6, 122);
+      ctx.fillStyle = '#e5534b';
+      ctx.beginPath();
+      ctx.moveTo(mx + 6, STAGE.groundY - 66);
+      ctx.lineTo(mx + 46, STAGE.groundY - 54);
+      ctx.lineTo(mx + 6, STAGE.groundY - 42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fff3d6';
+      ctx.font = `bold 12px ${FONT_BODY}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`${mark}`, mx + 10, STAGE.groundY - 50);
+      ctx.fillStyle = 'rgba(28,18,10,0.55)';
+      rr(mx - 17, STAGE.groundY + 58, 44, 19, 5);
+      ctx.fill();
+      ctx.fillStyle = '#ffe9c9';
+      ctx.font = `bold 11px ${FONT_BODY}`;
+      ctx.fillText(`${mark} m`, mx - 12, STAGE.groundY + 71);
     }
     // Freedom gate in the last metres.
     if (metres > RUN_LENGTH - 90) {
@@ -269,12 +462,38 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.ellipse(x + 50, y + 42, 24, 15, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Wing, flapping harder when airborne.
-    const wingLift = t.jumps > 0 ? Math.sin(state.time * 26) * 10 : Math.sin(t.runPhase) * 4;
+    // Wing: a run-cycle flap on the ground (two beats per stride), flapping harder airborne.
+    const wingLift = t.jumps > 0
+      ? Math.sin(state.time * 26) * 10
+      : Math.sin(t.runPhase * 2) * 6 + Math.sin(t.runPhase) * 2;
     ctx.fillStyle = '#6f4525';
     ctx.beginPath();
-    ctx.ellipse(x + 42, y + 36 + wingLift * 0.3, 19, 10, -0.5 - wingLift * 0.03, 0, Math.PI * 2);
+    ctx.ellipse(x + 42, y + 36 + wingLift * 0.3, 19, 10, -0.5 - wingLift * 0.05, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#7d5130';
+    ctx.beginPath();
+    ctx.ellipse(x + 38, y + 40 + wingLift * 0.3, 13, 7, -0.4 - wingLift * 0.05, 0, Math.PI * 2);
+    ctx.fill();
+    // Her lucky red scarf: a band at the neck and a tail that streams and flutters behind
+    // her, harder the faster she runs.
+    const speedF = Math.min(1.6, state.speed / TURKEY.runSpeed);
+    ctx.strokeStyle = '#d94f30';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x + 66, y + 26);
+    for (let s = 1; s <= 3; s += 1) {
+      const sx = x + 66 - s * 11;
+      const sy = y + 26 + Math.sin(state.time * 15 - s * 1.1) * (2.5 + speedF * 3.4) + s * 1.6;
+      ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#e2703a';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 64, y + 23);
+    ctx.lineTo(x + 44, y + 21 + Math.sin(state.time * 15 - 2.2) * (2 + speedF * 3));
+    ctx.stroke();
     // Neck and head.
     const headY = y + (ducking ? 26 : 8);
     ctx.strokeStyle = '#7a4a26';
@@ -304,6 +523,31 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(x + 86, headY + 2, 3.2, 0, Math.PI * 2);
     ctx.fill();
+    // Squawk bubble after a close call: pops in, wobbles, and fades with squawkTime.
+    if (state.squawkTime > 0) {
+      const pop = Math.min(1, (1.15 - state.squawkTime) / 0.12 + 0.25);
+      const bx = x + 118;
+      const by = headY - 34 + Math.sin(state.time * 9) * 2;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.squawkTime * 2.4) * (blink ? 0.35 : 1);
+      ctx.translate(bx, by);
+      ctx.scale(pop, pop);
+      ctx.fillStyle = '#fffaf0';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 52, 21, -0.06, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-30, 14);
+      ctx.lineTo(-44, 30);
+      ctx.lineTo(-14, 19);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#a03d2a';
+      ctx.font = `bold ${state.squawkText.length > 8 ? 12.5 : 15}px ${FONT_BODY}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(state.squawkText, 0, 5);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -336,6 +580,16 @@ export function createRenderer(canvas) {
     ctx.fill();
     ctx.fillStyle = '#3a4d6b';
     ctx.fillRect(x + 24, y + 52, 28, 36);
+    // Dust puffs kick up at his boots while he lunges, three soft clouds trailing him.
+    if (f.mode === 'lunge') {
+      for (let d = 0; d < 3; d += 1) {
+        const dp = ((state.time * 2.6 + d / 3) % 1);
+        ctx.fillStyle = `rgba(196,164,110,${0.4 * (1 - dp)})`;
+        ctx.beginPath();
+        ctx.ellipse(x + 26 - dp * 34, base - 4 - dp * 13, 9 + dp * 13, 6 + dp * 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     // Arm reaching with the net when lunging, pumping otherwise.
     ctx.strokeStyle = '#b4462f';
     ctx.lineWidth = 11;
@@ -347,17 +601,37 @@ export function createRenderer(canvas) {
     if (f.mode === 'lunge' || f.mode === 'chase') {
       const nx = f.mode === 'lunge' ? x + 96 : x + 74;
       const ny = f.mode === 'lunge' ? y + 56 : y + 66;
+      // The net swings on its handle: a wide hopeful arc while chasing, snapped forward
+      // and trembling at the end of a lunge.
+      const swing = f.mode === 'lunge'
+        ? -0.5 + Math.sin(state.time * 34) * 0.07
+        : Math.sin(state.time * 4.6) * 0.42;
+      const hx = nx + Math.cos(swing - 0.7) * 26;
+      const hy = ny + Math.sin(swing - 0.7) * 26;
       ctx.strokeStyle = '#8a6a42';
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(nx, ny);
-      ctx.lineTo(nx + 20, ny - 16);
+      ctx.lineTo(hx, hy);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(240,240,230,0.85)';
+      const cx2 = hx + Math.cos(swing) * 17;
+      const cy2 = hy + Math.sin(swing) * 17;
+      ctx.save();
+      ctx.translate(cx2, cy2);
+      ctx.rotate(swing + 0.5);
+      ctx.strokeStyle = 'rgba(240,240,230,0.9)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(nx + 34, ny - 28, 21, 15, 0.5, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 22, 15, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = 'rgba(240,240,230,0.4)';
+      ctx.beginPath();
+      ctx.moveTo(-22, 0);
+      ctx.lineTo(22, 0);
+      ctx.moveTo(0, -15);
+      ctx.lineTo(0, 15);
+      ctx.stroke();
+      ctx.restore();
     }
     // Head, straw hat, big moustache.
     ctx.fillStyle = '#e8b48a';
@@ -536,15 +810,25 @@ export function createRenderer(canvas) {
     ctx.font = `12px ${FONT_BODY}`;
     ctx.fillText(`BEST ${Math.floor(best)}`, 1030, 40);
     if (state.bannerTime > 0 && state.banner) {
-      ctx.globalAlpha = Math.min(1, state.bannerTime);
+      // The banner slides down into place over the first third of a second, holds, then
+      // fades in its last half second. Zone changes announce themselves the same way.
+      const dur = state.bannerDur || 2.2;
+      const elapsed = dur - state.bannerTime;
+      const slide = Math.min(1, elapsed / 0.32);
+      const ease = 1 - (1 - slide) * (1 - slide);
+      const by = 92 - (1 - ease) * 64;
+      ctx.globalAlpha = Math.min(1, state.bannerTime * 2, slide + 0.15);
       ctx.fillStyle = 'rgba(28,18,10,0.6)';
+      ctx.font = `bold 21px ${FONT_STACK}`;
       const w = ctx.measureText(state.banner).width + 190;
-      rr((STAGE.width - w) / 2, 92, w, 46, 12);
+      rr((STAGE.width - w) / 2, by, w, 46, 12);
+      ctx.fill();
+      ctx.fillStyle = '#e9b44c';
+      rr((STAGE.width - w) / 2, by, w, 5, 3);
       ctx.fill();
       ctx.fillStyle = '#ffe9c9';
-      ctx.font = `bold 21px ${FONT_STACK}`;
       ctx.textAlign = 'center';
-      ctx.fillText(state.banner, STAGE.width / 2, 122);
+      ctx.fillText(state.banner, STAGE.width / 2, by + 30);
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
     }
@@ -632,19 +916,56 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'left';
   }
 
+  // Confetti raining at the Freedom Gate once Penny is through, plus a few drifting
+  // pieces teasing in the final metres as the gate comes into view.
+  function drawGateConfetti(state) {
+    const gateX = TURKEY.x + (RUN_LENGTH - state.metres) * 10 + 90;
+    const colors = ['#d97b2f', '#a03d2a', '#e9b44c', '#5d7d3a', '#f3e9d2'];
+    const n = state.escaped ? 42 : 14;
+    for (let i = 0; i < n; i += 1) {
+      const fall = (i * 83 + state.time * (60 + (i % 5) * 14)) % 330;
+      const cx = gateX + ((i * 47) % 190) - 95 + Math.sin(state.time * 2.2 + i * 1.7) * 9;
+      ctx.save();
+      ctx.translate(cx, STAGE.groundY - 205 + fall);
+      ctx.rotate(state.time * (2 + (i % 3)) + i);
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.globalAlpha = state.escaped ? 0.95 : 0.6;
+      ctx.fillRect(-4.5, -2.5, 9, 5);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   return {
     draw(world, particles, screen, best) {
       const state = world.state;
       const art = zoneArt(state.metres);
-      drawSky(art, state.metres);
+      // Impact feel: in the first instants after a hit (invulnerability just started) the
+      // whole stage shakes a few pixels, decaying as the invulnerability runs down.
+      const sinceHit = TURKEY.invulnerableSeconds - state.turkey.invulnerable;
+      const shaking = state.turkey.invulnerable > 0 && sinceHit < 0.22 && screen === SCREEN_PLAY;
+      ctx.save();
+      if (shaking) {
+        const mag = (0.22 - sinceHit) / 0.22 * 7;
+        ctx.translate(Math.sin(state.time * 91) * mag, Math.cos(state.time * 113) * mag * 0.7);
+      }
+      drawSky(art, state.metres, state.time, state.zoneIdx);
       drawHills(art, state.metres);
       drawProps(art, state.metres, state.zoneIdx);
       drawGround(art, state.metres);
+      drawGroundProps(state.metres, state.zoneIdx);
       for (const h of world.hazards) if (h.active) drawHazard(h);
       for (const p of world.pickups) if (p.active) drawPickup(p, state.time);
       drawFarmer(state);
       drawTurkey(state);
+      if (state.metres > RUN_LENGTH - 90) drawGateConfetti(state);
       if (particles) particles.draw(ctx);
+      ctx.restore();
+      // A slow warm flash washes the screen just after a hit, fading over half a second.
+      if (state.turkey.invulnerable > 0 && sinceHit < 0.5 && screen === SCREEN_PLAY) {
+        ctx.fillStyle = `rgba(255,214,150,${0.34 * (1 - sinceHit / 0.5)})`;
+        ctx.fillRect(0, 0, STAGE.width, STAGE.height);
+      }
       if (screen === SCREEN_PLAY || screen === SCREEN_PAUSED) drawHud(state, best);
       if (screen === SCREEN_TITLE) {
         drawHud(state, best);
