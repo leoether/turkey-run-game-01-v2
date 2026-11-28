@@ -79,6 +79,41 @@ export const RUSH = {
   cobsPerStretch: 10,
 };
 
+/**
+ * Bramble's scooter: the one mid-run ambush. At SCOOTER.at metres the warning banner
+ * goes up, warnSeconds later he is on the scooter for seconds of engine-powered chase
+ * (the gap settles at SCOOTER.gap and holds, no lunges), and no carving knife falls
+ * while he rides, that would just be mean. Then the engine sputters out and he is on
+ * foot again, slower for a breath.
+ */
+export const SCOOTER = {
+  at: 500,
+  warnSeconds: 0.9,
+  seconds: 10,
+  sputterSeconds: 1.2,
+  gap: 104,
+};
+
+/**
+ * The rain squall that soaks the middle of the run, from RAIN.from to RAIN.to metres,
+ * fading in and out over RAIN.fade metres at each edge: diagonal streaks, puddles on
+ * the dirt that splash as Penny passes, and a darker sky while it lasts. Renderer only;
+ * the simulation does not care about weather.
+ */
+export const RAIN = { from: 250, to: 500, fade: 40 };
+
+/**
+ * The GOBBLE letters: six glowing wooden tiles spelling the word, one at each of these
+ * marks in a mix of ground and jump lanes. The HUD fills the word in tile by tile, and
+ * collecting the last one pays the FULL GOBBLE bonus on the spot.
+ */
+export const LETTERS = {
+  word: 'GOBBLE',
+  marks: [80, 300, 470, 610, 800, 940],
+  lanes: [-52, -140, -52, -215, -140, -52],
+  bonus: 300,
+};
+
 /** The four zones of the escape, by the metre where each begins. Palettes live in render.js. */
 export const ZONES = [
   { name: 'Sunrise Coop Yard', from: 0 },

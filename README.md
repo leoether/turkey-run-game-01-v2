@@ -21,6 +21,13 @@ a single hit wipes out. And twice on the route a Corn Rush sign marks a dense ar
 corn: cross the whole stretch without a scratch for a bonus. Every run ends with a
 score breakdown and a stamped Gobble Grade, from C up to the rare S.
 
+The run keeps changing as it goes. A rain squall soaks the middle stretch, puddles
+splashing under Penny's feet. Six glowing wooden tiles spelling GOBBLE hide along the
+route; the HUD fills the word in tile by tile, and the last letter pays a FULL GOBBLE
+bonus. And at 500 metres the warning goes up: Bramble has got wheels. For ten seconds
+he rides a little scooter, exhaust puffing and blue scarf streaming, the gap locked
+close while no knives fall, until the engine sputters out and the chase is boots again.
+
 ## Play
 
 ```sh

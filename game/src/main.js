@@ -8,8 +8,8 @@
 import { BEST_KEY, LIVES, TICK, TURKEY } from './config.js';
 import { createRandom } from './random.js';
 import {
-  createWorld, EV_CAUGHT, EV_CLOSE, EV_CORN, EV_DOUBLE, EV_ESCAPED, EV_FEATHER, EV_GOLDEN,
-  EV_HURT, EV_JUMP, EV_RUSH, EV_STUMBLE, EV_ZONE,
+  createWorld, EV_CAUGHT, EV_CLOSE, EV_CORN, EV_DOUBLE, EV_ESCAPED, EV_FEATHER, EV_FULLGOBBLE,
+  EV_GOLDEN, EV_HURT, EV_JUMP, EV_LETTER, EV_RUSH, EV_SCOOTER, EV_SPUTTER, EV_STUMBLE, EV_ZONE,
 } from './world.js';
 import { ACT_CONFIRM, ACT_JUMP, ACT_MUTE, ACT_PAUSE, createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -122,6 +122,25 @@ function runGame() {
     if (events & EV_RUSH) {
       audio.rush();
       announce('Corn Rush cleared clean! Bonus points.');
+    }
+    if (events & EV_SCOOTER) {
+      audio.scooter();
+      announce('Farmer Bramble got wheels! He is closing in, and no knives fall while he rides.');
+    }
+    if (events & EV_SPUTTER) {
+      audio.sputter();
+      particles.dust(TURKEY.x - world.state.farmer.gap - 30, 664, 140);
+      announce('His scooter sputtered out. Penny breathes again.');
+    }
+    if (events & EV_LETTER) {
+      audio.letter();
+      particles.sparkle(360, t.y + 30, true);
+      const found = world.state.letters.filter(Boolean).length;
+      announce(`Gobble letter! ${found} of 6 spelling GOBBLE.`);
+    }
+    if (events & EV_FULLGOBBLE) {
+      audio.fullGobble();
+      announce('FULL GOBBLE! The whole word spelled, bonus 300.');
     }
     if (events & EV_CLOSE) {
       audio.closeCall();

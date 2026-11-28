@@ -14,7 +14,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } f
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
-import { COMBO, FEATHER, RUN_LENGTH, RUSH, ZONES } from './game/src/config.js';
+import { COMBO, FEATHER, LETTERS, RAIN, RUN_LENGTH, RUSH, SCOOTER, ZONES } from './game/src/config.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -73,20 +73,30 @@ for (let i = 0; i < ZONES.length; i += 1) {
   console.log(`  ${ZONES[i].name.padEnd(nameWidth)}  ${ZONES[i].from} m to ${end} m (${span} m, ${share}% of the run)`);
 }
 
-// Gameplay systems summary: the three systems layered over the run, again read straight
-// from the game's own tuning: the Golden Feather glide, the corn combo, and Corn Rush.
-// Labels are padded into one column, the same tidiness as the route listing above.
+// Gameplay systems summary: the systems layered over the run, again read straight from
+// the game's own tuning: the Golden Feather glide, the corn combo, and Corn Rush. The
+// listing is tidied into route order, each line carrying the metre where the system
+// first meets the runner, so the summary reads like the run itself unfolds.
 console.log('gameplay systems:');
 const systemLines = [
-  ['Golden Feather', `${FEATHER.marks.length} feathers at ${FEATHER.marks.join(', ')} m, each granting ${FEATHER.glideSeconds} s of untouchable glide`],
-  ['Corn combo', `chains inside ${COMBO.windowSeconds} s climb to a x${COMBO.max} multiplier, a hit resets it`],
+  [FEATHER.marks[0], `at ${FEATHER.marks[0]} m`, 'Golden Feather', `${FEATHER.marks.length} feathers at ${FEATHER.marks.join(', ')} m, each granting ${FEATHER.glideSeconds} s of untouchable glide`],
+  [0, 'anywhere', 'Corn combo', `chains inside ${COMBO.windowSeconds} s climb to a x${COMBO.max} multiplier, a hit resets it`],
   ...RUSH.stretches.map((stretch) => [
+    stretch.from,
+    `at ${stretch.from} m`,
     'Corn Rush',
     `${RUSH.cobsPerStretch} cobs arced from ${stretch.from} m to ${stretch.to} m, clear it untouched for the bonus`,
   ]),
+  [SCOOTER.at, `at ${SCOOTER.at} m`, 'Scooter chase', `one ambush: a ${SCOOTER.warnSeconds} s warning, then ${SCOOTER.seconds} s of engine-powered chase with no falling knives`],
+  [RAIN.from, `at ${RAIN.from} m`, 'Rain squall', `rain soaks ${RAIN.from} m to ${RAIN.to} m, fading over ${RAIN.fade} m at each edge, with puddles that splash as Penny passes`],
+  [LETTERS.marks[0], `at ${LETTERS.marks[0]} m`, 'Gobble letters', `${LETTERS.word.length} tiles spell ${LETTERS.word} at ${LETTERS.marks.join(', ')} m; spelling the whole word pays +${LETTERS.bonus}`],
 ];
-const labelWidth = Math.max(...systemLines.map(([label]) => label.length));
-for (const [label, detail] of systemLines) console.log(`  ${label.padEnd(labelWidth)}  ${detail}`);
+systemLines.sort((a, b) => a[0] - b[0]);
+const positionWidth = Math.max(...systemLines.map(([, position]) => position.length));
+const labelWidth = Math.max(...systemLines.map(([, , label]) => label.length));
+for (const [, position, label, detail] of systemLines) {
+  console.log(`  ${position.padEnd(positionWidth)}  ${label.padEnd(labelWidth)}  ${detail}`);
+}
 
 // Scene backdrop inventory: the far parallax layer each zone scrolls past, listed in
 // route order from the game's own zone table. The backdrops themselves are drawn in

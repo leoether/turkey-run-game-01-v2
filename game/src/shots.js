@@ -47,59 +47,51 @@ function playStep(world) {
 export function stageShot(name, world) {
   world.reset();
   if (name === 'play') {
-    // Autopilot until Penny is deep into Harvest Kitchen Row (about 600 m): ovens, fences
-    // and falling knives around her, HUD full, farmer in frame, run still in play.
+    // Autopilot until Penny is just past the 500 m mark in Pumpkin Hollow, where the
+    // scooter warning has fired and Bramble is about to mount up.
     let events = 0;
-    for (let i = 0; i < 60 * 40 && !world.state.over && world.state.metres < 605; i += 1) events = playStep(world);
+    for (let i = 0; i < 60 * 40 && !world.state.over && world.state.metres < 508; i += 1) events = playStep(world);
     void events;
-    // Frame the still: Penny mid-glide on a fresh Golden Feather, sparkles streaming,
-    // sailing over a hay bale with her combo at x3 in the HUD, Bramble lunging behind her
-    // with his net swinging out, a carving knife frozen mid-fall ahead, and a golden cob
-    // in reach, all inside the prop-dense Kitchen Row scene the autopilot reached.
+    // Frame the still: the scooter chase at full tilt. Bramble is on the scooter right
+    // behind her, exhaust puffing, his blue scarf streaming; Penny is mid-run on the
+    // Hollow ground with her own scarf flying; a glowing GOBBLE letter tile hangs in
+    // reach ahead of her, and a little arc of corn waits beyond it.
     if (!world.state.over) {
-      world.state.farmer.gap = 205;
-      world.state.farmer.mode = 'lunge';
-      world.state.squawkTime = 1.05;
-      world.state.squawkText = 'SQUAWK!';
-      world.state.glide = 3.4;
-      world.state.comboChain = 3;
-      world.state.combo = 3;
-      world.state.comboBest = 3;
-      world.state.comboTimer = 2.2;
-      world.state.comboPop = 0.06;
-      const t = world.state.turkey;
-      t.y = STAGE.groundY - 62 - 148;
-      t.vy = -30;
-      t.jumps = 1;
-      const bale = world.hazards.find((h) => !h.active);
-      if (bale) {
-        bale.active = true;
-        bale.kind = HAZ_BALE;
-        bale.x = TURKEY.x + 2;
-        bale.w = 88;
-        bale.h = 64;
-        bale.y = STAGE.groundY - 64 + 56;
-        bale.vy = 0;
+      const s = world.state;
+      s.scooter = 'ride';
+      s.scooterTime = 9.4;
+      // The warning banner has had its moment by now; clearing it leaves the frame
+      // clean, with the GOBBLE tiles in the HUD unobstructed.
+      s.bannerTime = 0;
+      s.farmer.gap = 176;
+      s.farmer.mode = 'chase';
+      const t = s.turkey;
+      t.jumps = 0;
+      t.y = STAGE.groundY - 62;
+      t.vy = 0;
+      t.runPhase = 2.2;
+      const tile = world.pickups.find((p) => !p.active);
+      if (tile) {
+        tile.active = true;
+        tile.letter = true;
+        tile.letterIndex = 2;
+        tile.feather = false;
+        tile.golden = false;
+        tile.x = TURKEY.x + 235;
+        tile.y = STAGE.groundY - 128;
+        tile.bob = 0.8;
       }
-      const knife = world.hazards.find((h) => !h.active);
-      if (knife) {
-        knife.active = true;
-        knife.kind = HAZ_KNIFE;
-        knife.x = TURKEY.x + 305;
-        knife.y = 128;
-        knife.w = 30;
-        knife.h = 118;
-        knife.vy = 0;
-        knife.wobble = 0.6;
-      }
-      const corn = world.pickups.find((p) => !p.active);
-      if (corn) {
+      for (let i = 0; i < 3; i += 1) {
+        const corn = world.pickups.find((p) => !p.active);
+        if (!corn) break;
         corn.active = true;
-        corn.golden = true;
+        corn.golden = i === 1;
         corn.feather = false;
-        corn.x = TURKEY.x + 168;
-        corn.y = STAGE.groundY - 196;
-        corn.bob = 1.2;
+        corn.letter = false;
+        corn.letterIndex = -1;
+        corn.x = TURKEY.x + 340 + i * 46;
+        corn.y = STAGE.groundY - 84 - Math.sin((i / 2) * Math.PI) * 66;
+        corn.bob = i * 0.9;
       }
     }
     return { screen: world.state.over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
@@ -127,7 +119,9 @@ export function stageShot(name, world) {
       guard -= 1;
     }
     // A beat after the catch: the net has finished its bounce and settled over Penny,
-    // and she has gone dizzy under it, stars circling her head.
+    // and she has gone dizzy under it, stars circling her head. Bramble has dismounted
+    // by then, so the still shows him on foot beside his catch, scooter forgotten.
+    world.state.scooter = 'off';
     for (let i = 0; i < 72; i += 1) world.step(TICK, NO_MOVE);
     return { screen: SCREEN_OVER, best: world.state.score, escaped: false };
   }

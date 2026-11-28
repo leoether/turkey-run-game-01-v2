@@ -112,6 +112,27 @@ export function createAudio() {
       const t = ctx.currentTime;
       [392, 494, 587, 784, 988].forEach((f, i) => tone(f, t + i * 0.055, 0.12, 'triangle', 0.12));
     },
+    scooter() {
+      // A little two-stroke engine coughing into life: four rising putts and a breath
+      // of exhaust noise, then it is coming for her.
+      if (!ctx || muted) return;
+      const t = ctx.currentTime;
+      [0, 0.09, 0.18, 0.27].forEach((o, i) => tone(140 + i * 26, t + o, 0.07, 'square', 0.07));
+      noise(t + 0.3, 0.12, 0.05, 900);
+    },
+    sputter() {
+      // The same engine dying: descending putts trailing off into a sad puff.
+      if (!ctx || muted) return;
+      const t = ctx.currentTime;
+      [196, 165, 131, 98].forEach((f, i) => tone(f, t + i * 0.11, 0.1, 'square', 0.08));
+      noise(t + 0.42, 0.16, 0.07, 600);
+    },
+    letter() { blip(1568, 0.14, 'sine', 0.12, 2093); },
+    fullGobble() {
+      if (!ctx || muted) return;
+      const t = ctx.currentTime;
+      [784, 988, 1175, 1568].forEach((f, i) => tone(f, t + i * 0.07, 0.16, 'triangle', 0.12));
+    },
     hurt() {
       if (!ctx) return;
       noise(ctx.currentTime, 0.18, 0.2, 700);

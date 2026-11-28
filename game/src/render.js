@@ -3,7 +3,7 @@
 // boundary, the turkey and farmer as layered vector characters with run cycles, every hazard
 // kind, corn pickups, HUD, banners, and the title, pause, caught and escaped screens.
 
-import { FARMER, FONT_BODY, FONT_STACK, MUTE_BUTTON, RUN_LENGTH, RUSH, SCORE, STAGE, TURKEY, ZONES } from './config.js';
+import { FARMER, FONT_BODY, FONT_STACK, LETTERS, MUTE_BUTTON, RAIN, RUN_LENGTH, RUSH, SCORE, STAGE, TURKEY, ZONES } from './config.js';
 import { gobbleGrade, HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN } from './world.js';
 
 export const SCREEN_TITLE = 'title';
@@ -47,6 +47,13 @@ function zoneArt(metres) {
   return out;
 }
 
+/** How hard the rain squall is falling at a distance: nothing outside its stretch, a
+ * fade over RAIN.fade metres at each edge, full strength in between. */
+function rainIntensity(metres) {
+  if (metres <= RAIN.from || metres >= RAIN.to) return 0;
+  return Math.min(1, (metres - RAIN.from) / RAIN.fade, (RAIN.to - metres) / RAIN.fade);
+}
+
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   canvas.width = STAGE.width;
@@ -55,6 +62,8 @@ export function createRenderer(canvas) {
   // the run is (0 until 750 m, 1 from 900 m), and whether the speaker button shows muted.
   let goldenNow = 0;
   let mutedNow = false;
+  // How hard the rain is falling this frame, from rainIntensity on the run's metres.
+  let rainNow = 0;
 
   function rr(x, y, w, h, r) {
     ctx.beginPath();
@@ -183,6 +192,12 @@ export function createRenderer(canvas) {
         ctx.arc(mx, my, 1.6 + (i % 3) * 0.8, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+    // The rain squall greys the whole sky down while it lasts: sun, clouds and birds
+    // all sit behind a sheet of wet blue-grey, deeper the harder it falls.
+    if (rainNow > 0) {
+      ctx.fillStyle = `rgba(52,62,84,${0.24 * rainNow})`;
+      ctx.fillRect(0, 0, STAGE.width, STAGE.horizonY + 4);
     }
   }
 
@@ -653,6 +668,68 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Rain on the ground: puddles sitting in the dirt at stable world slots while the
+  // squall lasts, each with splash rings ticking outward where the drops land. When
+  // Penny runs through the wet stretch on the ground, her own feet kick up spray.
+  function drawRainPuddles(state) {
+    if (rainNow <= 0.02) return;
+    const spacing = 230;
+    const base = STAGE.groundY + 50;
+    const offset = (state.metres * 10) % spacing;
+    for (let x = -spacing; x < STAGE.width + spacing; x += spacing) {
+      const slot = Math.floor((state.metres * 10 + x) / spacing);
+      const hash = ((slot * 2654435761) >>> 8) % 5;
+      if (hash === 0) continue;
+      const px = x - offset + hash * 17;
+      const w = 30 + hash * 8;
+      ctx.fillStyle = `rgba(196,220,244,${0.32 * rainNow})`;
+      ctx.beginPath();
+      ctx.ellipse(px, base, w, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Splash rings: two per puddle, phased apart, growing and fading.
+      for (let r = 0; r < 2; r += 1) {
+        const phase = (state.time * 1.5 + (slot % 7) * 0.31 + r * 0.5) % 1;
+        ctx.strokeStyle = `rgba(220,236,252,${0.55 * (1 - phase) * rainNow})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(px + (r - 0.5) * w * 0.7, base, 3 + phase * 11, (3 + phase * 11) * 0.32, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    // Spray at Penny's feet while she runs through the rain on the ground.
+    if (rainNow > 0.2 && state.turkey.jumps === 0 && !state.over) {
+      ctx.fillStyle = `rgba(220,236,252,${0.7 * rainNow})`;
+      for (let s = 0; s < 4; s += 1) {
+        const phase = (state.time * 5 + s * 0.25) % 1;
+        const sx = TURKEY.x + 14 + s * 16 + phase * 7;
+        const sy = STAGE.groundY + 58 - phase * 13;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.1 * (1 - phase) + 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Rain in the air: diagonal streaks slanting down against the run, their count and
+  // strength following the squall's fade, drawn over the world but under the HUD.
+  function drawRainStreaks(state) {
+    if (rainNow <= 0.02) return;
+    const n = Math.floor(120 * rainNow);
+    ctx.strokeStyle = `rgba(203,224,248,${0.55 * rainNow})`;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < n; i += 1) {
+      const fall = 900 + (i % 5) * 60;
+      const drift = 260 + (i % 3) * 40;
+      const rx = (STAGE.width + 60) - ((i * 173 + state.time * drift) % (STAGE.width + 120));
+      const ry = ((i * 269 + state.time * fall) % (STAGE.height + 60)) - 30;
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 6, ry + 17);
+    }
+    ctx.stroke();
+  }
+
   function drawTurkey(state) {
     const t = state.turkey;
     const ducking = t.ducking && t.jumps === 0;
@@ -955,25 +1032,87 @@ export function createRenderer(canvas) {
     const f = state.farmer;
     const x = TURKEY.x - f.gap - FARMER.width;
     const base = STAGE.groundY + 56;
-    const bob = f.mode === 'stumble' ? 0 : Math.abs(Math.sin(state.time * 9)) * 6;
+    const riding = state.scooter === 'ride' || state.scooter === 'sputter';
+    const sputtering = state.scooter === 'sputter';
+    // On the scooter there is no running bob, just engine vibration through the frame.
+    const bob = f.mode === 'stumble' ? 0 : riding ? Math.sin(state.time * 30) * 1.3 : Math.abs(Math.sin(state.time * 9)) * 6;
     const y = base - FARMER.height - bob;
     ctx.save();
     if (f.mode === 'search') ctx.globalAlpha = 0.92;
-    // Legs in overalls, pumping.
+    if (riding) {
+      // The scooter, drawn under him: exhaust puffs trailing the rear wheel (grey and
+      // healthy while it runs, dark and ragged while it sputters), two wheels, a deck,
+      // and a little front cowl he leans over. His own scarf streams behind him.
+      const jx = sputtering ? Math.sin(state.time * 44) * 1.6 : 0;
+      for (let d = 0; d < 3; d += 1) {
+        const dp = (state.time * 1.8 + d / 3) % 1;
+        ctx.fillStyle = sputtering
+          ? `rgba(88,82,78,${0.5 * (1 - dp)})`
+          : `rgba(224,224,218,${0.42 * (1 - dp)})`;
+        ctx.beginPath();
+        ctx.ellipse(x - 4 - dp * 36 + jx, base - 14 - dp * 20, (sputtering ? 9 : 6) + dp * 13, (sputtering ? 7 : 5) + dp * 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#3f4750';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      for (const wx of [x + 10, x + 64]) {
+        ctx.beginPath();
+        ctx.arc(wx + jx, base - 11, 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(wx + jx, base - 11);
+        ctx.lineTo(wx + jx + Math.cos(state.time * 9) * 8, base - 11 + Math.sin(state.time * 9) * 8);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#7a8a99';
+      ctx.beginPath();
+      ctx.moveTo(x + 8 + jx, base - 20);
+      ctx.lineTo(x + 66 + jx, base - 20);
+      ctx.lineTo(x + 70 + jx, base - 52);
+      ctx.lineTo(x + 56 + jx, base - 56);
+      ctx.lineTo(x + 50 + jx, base - 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#93a5b5';
+      ctx.fillRect(x + 55 + jx, base - 62, 17, 9);
+      // His scarf, blue against Penny's red, flapping hard in the slipstream.
+      ctx.strokeStyle = '#3a6ea5';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(x + 30, y + 26);
+      for (let s = 1; s <= 3; s += 1) {
+        ctx.lineTo(x + 30 - s * 12, y + 26 + Math.sin(state.time * 16 - s * 1.2) * 4.4 + s * 1.4);
+      }
+      ctx.stroke();
+    }
+    // Legs in overalls, pumping. On the scooter they rest bent on the deck instead.
     const stride = Math.sin(state.time * 9) * 15;
     ctx.strokeStyle = '#3a4d6b';
     ctx.lineWidth = 13;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x + 28, y + 84);
-    ctx.lineTo(x + 22 + stride, base - 2);
-    ctx.moveTo(x + 50, y + 84);
-    ctx.lineTo(x + 56 - stride, base - 2);
+    if (riding) {
+      ctx.moveTo(x + 28, y + 84);
+      ctx.lineTo(x + 32, base - 26);
+      ctx.moveTo(x + 50, y + 84);
+      ctx.lineTo(x + 58, base - 26);
+    } else {
+      ctx.moveTo(x + 28, y + 84);
+      ctx.lineTo(x + 22 + stride, base - 2);
+      ctx.moveTo(x + 50, y + 84);
+      ctx.lineTo(x + 56 - stride, base - 2);
+    }
     ctx.stroke();
     // Boots.
     ctx.fillStyle = '#4e2e20';
-    ctx.fillRect(x + 12 + stride, base - 8, 20, 8);
-    ctx.fillRect(x + 46 - stride, base - 8, 20, 8);
+    if (riding) {
+      ctx.fillRect(x + 22, base - 30, 20, 8);
+      ctx.fillRect(x + 48, base - 30, 20, 8);
+    } else {
+      ctx.fillRect(x + 12 + stride, base - 8, 20, 8);
+      ctx.fillRect(x + 46 - stride, base - 8, 20, 8);
+    }
     // Torso: plaid shirt and overall bib.
     ctx.fillStyle = '#b4462f';
     rr(x + 12, y + 30, 52, 58, 9);
@@ -1145,6 +1284,35 @@ export function createRenderer(canvas) {
     const bobY = p.y + Math.sin(p.bob) * 5;
     ctx.save();
     ctx.translate(p.x + 14, bobY + 14);
+    if (p.letter) {
+      // A GOBBLE tile: a glowing wooden letter block, gold halo pulsing, wood grain
+      // lines across the face and the letter itself burned in bright.
+      ctx.fillStyle = 'rgba(255,217,77,0.30)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 27 + Math.sin(time * 5 + p.bob) * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9a7443';
+      rr(-17, -17, 34, 34, 7);
+      ctx.fill();
+      ctx.strokeStyle = '#5d4023';
+      ctx.lineWidth = 3;
+      rr(-17, -17, 34, 34, 7);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(93,64,35,0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-12, -6);
+      ctx.lineTo(12, -6);
+      ctx.moveTo(-12, 8);
+      ctx.lineTo(12, 8);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd94d';
+      ctx.font = `bold 22px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(LETTERS.word[p.letterIndex] || '?', 0, 8);
+      ctx.restore();
+      return;
+    }
     if (p.feather) {
       // The Golden Feather, drawn big and glowing so it reads at a glance: a pulsing halo,
       // a bright gold plume with a pale quill, and sparkles orbiting it.
@@ -1248,6 +1416,28 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#fff3d6';
     ctx.font = `12px ${FONT_BODY}`;
     ctx.fillText(`BEST ${Math.floor(best)}`, 1030, 40);
+    // The GOBBLE word under the progress bar, one tile per letter: found letters sit
+    // on lit wood with a gold edge, the rest wait dim until Penny runs them down.
+    if (state.letters) {
+      for (let i = 0; i < LETTERS.word.length; i += 1) {
+        const lx = 578 + i * 36;
+        const found = state.letters[i];
+        ctx.fillStyle = found ? '#9a7443' : 'rgba(28,18,10,0.45)';
+        rr(lx, 84, 31, 31, 6);
+        ctx.fill();
+        if (found) {
+          ctx.strokeStyle = '#ffd94d';
+          ctx.lineWidth = 1.6;
+          rr(lx, 84, 31, 31, 6);
+          ctx.stroke();
+        }
+        ctx.fillStyle = found ? '#ffd94d' : 'rgba(255,243,214,0.4)';
+        ctx.font = `bold 19px ${FONT_STACK}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(LETTERS.word[i], lx + 15.5, 107);
+      }
+      ctx.textAlign = 'left';
+    }
     // Combo pill under the score box: the live multiplier, popping each time it grows,
     // with a shrinking bar showing how long the chain has left to live.
     if (state.combo >= 2 && state.comboTimer > 0) {
@@ -1483,13 +1673,25 @@ export function createRenderer(canvas) {
       ctx.fillText(value, colX + 250, y);
       if (last) ctx.font = `18px ${FONT_BODY}`;
     });
+    // Which GOBBLE letters she found, spelled out under the breakdown: found letters
+    // in gold, the missing ones ghosted, and the bonus named when the word is whole.
     ctx.textAlign = 'center';
+    ctx.font = `bold 13px ${FONT_BODY}`;
+    ctx.fillStyle = 'rgba(255,233,201,0.65)';
+    ctx.fillText(state.gobbleScore > 0 ? `FULL GOBBLE! +${state.gobbleScore}` : 'GOBBLE LETTERS', cx, 526);
+    ctx.font = `bold 25px ${FONT_STACK}`;
+    const letterStep = 30;
+    const letterStart = cx - ((LETTERS.word.length - 1) * letterStep) / 2;
+    for (let i = 0; i < LETTERS.word.length; i += 1) {
+      ctx.fillStyle = state.letters && state.letters[i] ? '#ffd94d' : 'rgba(255,243,214,0.30)';
+      ctx.fillText(LETTERS.word[i], letterStart + i * letterStep, 554);
+    }
     ctx.fillStyle = '#fff3d6';
-    ctx.font = `16px ${FONT_BODY}`;
-    ctx.fillText(`Best ${Math.floor(Math.max(best, state.score))}`, cx, 552);
+    ctx.font = `15px ${FONT_BODY}`;
+    ctx.fillText(`Best ${Math.floor(Math.max(best, state.score))}`, cx, 578);
     ctx.fillStyle = '#f6c453';
     ctx.font = `bold 22px ${FONT_BODY}`;
-    ctx.fillText('Press SPACE or click to run again', cx, 592);
+    ctx.fillText('Press SPACE or click to run again', cx, 596);
     ctx.textAlign = 'left';
   }
 
@@ -1530,6 +1732,7 @@ export function createRenderer(canvas) {
       const state = world.state;
       mutedNow = !!muted;
       goldenNow = Math.max(0, Math.min(1, (state.metres - 750) / 150));
+      rainNow = rainIntensity(state.metres);
       // On the title screen the yard comes alive behind the panel: the world scrolls
       // slowly through the Coop Yard and Penny runs in place on the ground strip, even
       // though the run itself has not started and her metres are still zero.
@@ -1552,6 +1755,7 @@ export function createRenderer(canvas) {
       drawProps(art, metres, zoneIdx);
       drawGround(art, metres);
       drawGroundProps(metres, zoneIdx);
+      drawRainPuddles(state);
       drawLongShadows(state, world);
       for (const h of world.hazards) if (h.active) drawHazard(h);
       for (const p of world.pickups) if (p.active) drawPickup(p, state.time);
@@ -1568,6 +1772,7 @@ export function createRenderer(canvas) {
       drawFireflies(state);
       if (state.metres > RUN_LENGTH - 90) drawGateConfetti(state);
       if (particles) particles.draw(ctx);
+      drawRainStreaks(state);
       ctx.restore();
       // A slow warm flash washes the screen just after a hit, fading over half a second.
       if (state.turkey.invulnerable > 0 && sinceHit < 0.5 && screen === SCREEN_PLAY) {

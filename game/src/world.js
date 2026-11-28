@@ -4,8 +4,8 @@
 // the two ways a run ends. It never touches the DOM; the renderer only reads state.
 
 import {
-  COMBO, FARMER, FEATHER, HAZARDS, LIVES, PICKUPS, POOL, RUN_LENGTH, RUSH, SCORE, STAGE,
-  TURKEY, ZONES,
+  COMBO, FARMER, FEATHER, HAZARDS, LETTERS, LIVES, PICKUPS, POOL, RUN_LENGTH, RUSH, SCORE,
+  SCOOTER, STAGE, TURKEY, ZONES,
 } from './config.js';
 
 export const HAZ_BALE = 'bale';
@@ -28,6 +28,10 @@ export const EV_STUMBLE = 512;
 export const EV_DUCK = 1024;
 export const EV_FEATHER = 2048;
 export const EV_RUSH = 4096;
+export const EV_SCOOTER = 8192;
+export const EV_SPUTTER = 16384;
+export const EV_LETTER = 32768;
+export const EV_FULLGOBBLE = 65536;
 
 const GROUND_TOP = STAGE.groundY;
 
@@ -90,7 +94,7 @@ export function createWorld(rng) {
   }
   const pickups = [];
   for (let i = 0; i < POOL.pickups; i += 1) {
-    pickups.push({ active: false, golden: false, feather: false, x: 0, y: 0, bob: 0 });
+    pickups.push({ active: false, golden: false, feather: false, letter: false, letterIndex: -1, x: 0, y: 0, bob: 0 });
   }
 
   // The Corn Rush arcs, laid out once: ten cobs per stretch on a smooth rise and fall,
@@ -149,11 +153,22 @@ export function createWorld(rng) {
     rushIdx: 0,
     rushActive: false,
     rushClean: true,
+    // The GOBBLE letters: one flag per letter of the word, and the FULL GOBBLE bonus
+    // banked when the last one lands (0 until then, so the end screen can tell the
+    // difference between a spelled word and a paid one).
+    letters: LETTERS.word.split('').map(() => false),
+    gobbleScore: 0,
+    // Bramble's scooter ambush: 'off', 'warn' (banner up, still on foot), 'ride'
+    // (engine on, gap locked at scooter range) or 'sputter' (engine dead, falling
+    // back), with the seconds left in the current phase.
+    scooter: 'off',
+    scooterTime: 0,
   };
 
   let hazardTimer = 1.1;
   let cornTimer = 1.8;
   let featherIdx = 0;
+  let letterIdx = 0;
   let rushCursor = 0;
 
   function reset() {
@@ -196,19 +211,27 @@ export function createWorld(rng) {
     state.rushIdx = 0;
     state.rushActive = false;
     state.rushClean = true;
+    state.letters = LETTERS.word.split('').map(() => false);
+    state.gobbleScore = 0;
+    state.scooter = 'off';
+    state.scooterTime = 0;
     for (const h of hazards) h.active = false;
     for (const p of pickups) p.active = false;
     for (const cob of rushCobs) cob.spawned = false;
     hazardTimer = 1.15;
     cornTimer = 1.6;
     featherIdx = 0;
+    letterIdx = 0;
     rushCursor = 0;
   }
 
   function spawnHazard() {
     const slot = hazards.find((h) => !h.active);
     if (!slot) return;
-    const kind = hazardMenu(state.zoneIdx, rng);
+    let kind = hazardMenu(state.zoneIdx, rng);
+    // Fair play while Bramble rides: no new carving knives fall during the scooter
+    // warning or the ride itself, the menu swaps them for a hay bale instead.
+    if ((state.scooter === 'warn' || state.scooter === 'ride') && kind === HAZ_KNIFE) kind = HAZ_BALE;
     const size = hazardSize(kind);
     slot.kind = kind;
     slot.w = size.w;
@@ -230,12 +253,15 @@ export function createWorld(rng) {
   }
 
   /** Place a pickup of a given kind at an exact screen position. Returns false when the
-   * pool is full, so callers can simply skip that spawn. */
-  function spawnPickupAt(x, y, kind) {
+   * pool is full, so callers can simply skip that spawn. Letter tiles also carry the
+   * index of the letter they hold, so the HUD can fill the word in order. */
+  function spawnPickupAt(x, y, kind, letterIndex = -1) {
     const slot = pickups.find((p) => !p.active);
     if (!slot) return false;
     slot.golden = kind === 'golden';
     slot.feather = kind === 'feather';
+    slot.letter = kind === 'letter';
+    slot.letterIndex = letterIndex;
     slot.x = x;
     slot.y = y;
     slot.bob = rng.range(0, Math.PI * 2);
@@ -258,6 +284,11 @@ export function createWorld(rng) {
       const mark = FEATHER.marks[featherIdx];
       spawnPickupAt(TURKEY.x + (mark - state.metres) * 10, GROUND_TOP + FEATHER.lanes[featherIdx], 'feather');
       featherIdx += 1;
+    }
+    while (letterIdx < LETTERS.marks.length && state.metres >= LETTERS.marks[letterIdx] - ahead) {
+      const mark = LETTERS.marks[letterIdx];
+      spawnPickupAt(TURKEY.x + (mark - state.metres) * 10, GROUND_TOP + LETTERS.lanes[letterIdx], 'letter', letterIdx);
+      letterIdx += 1;
     }
     while (rushCursor < rushCobs.length && state.metres >= rushCobs[rushCursor].d - ahead) {
       const cob = rushCobs[rushCursor];
@@ -298,7 +329,15 @@ export function createWorld(rng) {
     f.modeTime += dt;
     f.lungeCooldown -= dt;
     const targetSpeed = t.inMud ? TURKEY.runSpeed * HAZARDS.mudSlowFactor : state.speed;
-    if (f.mode === 'chase') {
+    if (state.scooter === 'ride') {
+      // On the scooter Bramble simply bears down: the gap settles at scooter range and
+      // holds there. No lunges, no stumbles, just engine and menace, until it dies.
+      f.gap += (SCOOTER.gap - f.gap) * Math.min(1, dt * 0.9);
+    } else if (state.scooter === 'sputter') {
+      // The engine is dead and so is the chase, for a breath: he falls back like a
+      // long stumble while Penny takes the gift and runs.
+      f.gap += 150 * dt;
+    } else if (f.mode === 'chase') {
       const settle = FARMER.cruiseGap + Math.sin(state.time * 0.7) * 14;
       f.gap += (settle - f.gap) * Math.min(1, dt * 0.55);
       f.gap -= (targetSpeed - TURKEY.runSpeed) * dt * 0.04;
@@ -365,6 +404,36 @@ export function createWorld(rng) {
         state.comboTimer = 0;
         state.comboChain = 0;
         state.combo = 1;
+      }
+    }
+
+    // Bramble's scooter ambush, one per run: the warning banner at SCOOTER.at, then
+    // the ride, then the engine sputters out and the chase goes back to boots.
+    if (state.scooter === 'off') {
+      if (state.metres >= SCOOTER.at) {
+        state.scooter = 'warn';
+        state.scooterTime = SCOOTER.warnSeconds;
+        state.banner = 'BRAMBLE GOT WHEELS!';
+        state.bannerTime = SCOOTER.warnSeconds + 0.6;
+        state.bannerDur = SCOOTER.warnSeconds + 0.6;
+        events |= EV_SCOOTER;
+      }
+    } else {
+      state.scooterTime -= dt;
+      if (state.scooter === 'warn' && state.scooterTime <= 0) {
+        state.scooter = 'ride';
+        state.scooterTime = SCOOTER.seconds;
+      } else if (state.scooter === 'ride' && state.scooterTime <= 0) {
+        state.scooter = 'sputter';
+        state.scooterTime = SCOOTER.sputterSeconds;
+        state.squawkTime = 1.3;
+        state.squawkText = 'SPUTTERED OUT!';
+        events |= EV_SPUTTER;
+      } else if (state.scooter === 'sputter' && state.scooterTime <= 0) {
+        state.scooter = 'off';
+        state.farmer.mode = 'chase';
+        state.farmer.modeTime = 0;
+        state.farmer.lungeCooldown = 2.6;
       }
     }
 
@@ -510,9 +579,24 @@ export function createWorld(rng) {
       }
       const cx = p.x + 14;
       const cy = p.y + Math.sin(p.bob) * 5 + 14;
-      const reach = p.feather ? 16 : 8;
+      const reach = p.feather || p.letter ? 15 : 8;
       if (cx > box.x - reach && cx < box.x + box.w + reach && cy > box.y - reach && cy < box.y + box.h + reach + 2) {
         p.active = false;
+        if (p.letter) {
+          // A GOBBLE tile: the word fills in, and the last letter pays the bonus with
+          // a banner, so a screenshot of the moment explains itself.
+          state.letters[p.letterIndex] = true;
+          events |= EV_LETTER;
+          if (state.gobbleScore === 0 && state.letters.every(Boolean)) {
+            state.gobbleScore = LETTERS.bonus;
+            state.score += LETTERS.bonus;
+            state.banner = `FULL GOBBLE! +${LETTERS.bonus}`;
+            state.bannerTime = 2.0;
+            state.bannerDur = 2.0;
+            events |= EV_FULLGOBBLE;
+          }
+          continue;
+        }
         if (p.feather) {
           // The Golden Feather: points now, and four seconds of untouchable glide.
           state.score += SCORE.feather;
