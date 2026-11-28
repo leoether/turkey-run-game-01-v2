@@ -37,8 +37,41 @@ node serve.ts
 Then open http://localhost:8080 in desktop Chrome. The game is plain static files under
 `game/`, plays fully offline and loads nothing from the network.
 
-Controls: Space, ArrowUp or W jumps (press again in mid-air for a double jump), ArrowDown
-or S ducks, P or Esc pauses, M mutes, Enter or a mouse click confirms and restarts.
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Space, ArrowUp or W | Jump, press again in mid-air for a double jump |
+| ArrowDown or S | Duck under falling carving knives |
+| P or Esc | Pause and resume |
+| M, or the speaker button | Mute and unmute |
+| Enter or mouse click | Confirm, start and restart |
+| Touch tap / swipe down | Jump / duck |
+
+## Systems
+
+- **Four zones**: Sunrise Coop Yard, Pumpkin Hollow, Harvest Kitchen Row and the Wild
+  Thicket Gate, each with its own palette, parallax backdrop and hazard menu, crossfading
+  at the boundaries; the last zone runs golden-hour into the gate.
+- **Farmer Bramble's chase AI**: cruise, lunge, stumble and search, with a gap that
+  tightens as the run goes on, plus close-call bonuses for grazing past hazards.
+- **Golden Feather glide**: feathers at 165, 455, 690 and 895 m grant four seconds of
+  floaty, untouchable glide with higher jumps.
+- **Corn combo**: cobs chained inside 2.5 seconds climb a multiplier to x4; one hit
+  resets it to x1.
+- **Corn Rush**: dense ten-cob arcs at 315 to 385 m and 755 to 825 m pay a bonus when
+  crossed without a scratch.
+- **Rain squall**: rain soaks 250 to 500 m, with puddles that splash as Penny passes.
+- **Scooter chase**: at 500 m Bramble mounts a scooter for ten seconds of locked-gap
+  chase (no knives fall while he rides), then sputters out.
+- **GOBBLE letters**: six glowing tiles at 80, 300, 470, 610, 800 and 940 m spell the
+  word in the HUD; the last tile pays the FULL GOBBLE bonus of +300.
+- **Photo finish**: the last 40 m run at 0.85 speed under a PHOTO FINISH ribbon, then
+  the gate, confetti and fireworks at full speed.
+- **Gobble Grade and best score**: every run ends with a full score breakdown and a
+  stamped grade from C to S; the session's best score, distance and grade are kept in
+  memory, shown on the title and end screens, and a run that sets a new one earns a
+  NEW BEST stamp.
 
 ## Layout
 
@@ -51,9 +84,9 @@ or S ducks, P or Esc pauses, M mutes, Enter or a mouse click confirms and restar
   `audio.js` the WebAudio music and effects, `particles.js` dust, feathers and confetti,
   `input.js` keyboard, mouse and touch, `shots.js` the deterministic screenshot scenes,
   `main.js` the loop that ties it together.
-- `screenshots/` - four real renders of the game at 1280x720: title, a Kitchen Row run in
-  play, the pardoned ending and the caught ending. `shots.json` names the scene and seed
-  behind each one.
+- `screenshots/` - four real renders of the game at 1280x720: the living title, the
+  scooter chase in Pumpkin Hollow, the pardoned ending and the caught ending.
+  `shots.json` names the scene and seed behind each one.
 
 ## Hand in
 

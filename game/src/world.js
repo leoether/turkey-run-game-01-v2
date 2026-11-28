@@ -4,7 +4,7 @@
 // the two ways a run ends. It never touches the DOM; the renderer only reads state.
 
 import {
-  COMBO, FARMER, FEATHER, HAZARDS, LETTERS, LIVES, PICKUPS, POOL, RUN_LENGTH, RUSH, SCORE,
+  COMBO, FARMER, FEATHER, HAZARDS, LETTERS, LIVES, PHOTO_FINISH, PICKUPS, POOL, RUN_LENGTH, RUSH, SCORE,
   SCOOTER, STAGE, TURKEY, ZONES,
 } from './config.js';
 
@@ -163,6 +163,9 @@ export function createWorld(rng) {
     // back), with the seconds left in the current phase.
     scooter: 'off',
     scooterTime: 0,
+    // The photo finish: true while Penny runs the last PHOTO_FINISH.metres, when the
+    // step slows to PHOTO_FINISH.factor and the renderer flies the ribbon.
+    photoFinish: false,
   };
 
   let hazardTimer = 1.1;
@@ -215,6 +218,7 @@ export function createWorld(rng) {
     state.gobbleScore = 0;
     state.scooter = 'off';
     state.scooterTime = 0;
+    state.photoFinish = false;
     for (const h of hazards) h.active = false;
     for (const p of pickups) p.active = false;
     for (const cob of rushCobs) cob.spawned = false;
@@ -390,6 +394,11 @@ export function createWorld(rng) {
       return EV_NONE;
     }
     let events = EV_NONE;
+    // The photo finish: inside the last stretch before the gate the whole step runs
+    // a touch slower, one held breath before the confetti. Nothing before those
+    // metres is ever scaled, so every zone stays exactly as fair as it was.
+    state.photoFinish = state.metres >= RUN_LENGTH - PHOTO_FINISH.metres;
+    if (state.photoFinish) dt *= PHOTO_FINISH.factor;
     state.time += dt;
     const t = state.turkey;
 

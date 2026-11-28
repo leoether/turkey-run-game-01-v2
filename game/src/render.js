@@ -1415,7 +1415,7 @@ export function createRenderer(canvas) {
     ctx.fill();
     ctx.fillStyle = '#fff3d6';
     ctx.font = `12px ${FONT_BODY}`;
-    ctx.fillText(`BEST ${Math.floor(best)}`, 1030, 40);
+    ctx.fillText(`BEST ${Math.floor(best.score)}`, 1030, 40);
     // The GOBBLE word under the progress bar, one tile per letter: found letters sit
     // on lit wood with a gold edge, the rest wait dim until Penny runs them down.
     if (state.letters) {
@@ -1581,26 +1581,30 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd94d';
     ctx.font = `bold 64px ${FONT_STACK}`;
-    ctx.fillText('GOBBLE RUN', STAGE.width / 2, 268);
+    ctx.fillText('GOBBLE RUN', STAGE.width / 2, 262);
     ctx.fillStyle = '#ffe9c9';
     ctx.font = `italic 25px ${FONT_STACK}`;
-    ctx.fillText('The Great Coop Breakout', STAGE.width / 2, 308);
+    ctx.fillText('The Great Coop Breakout', STAGE.width / 2, 300);
+    ctx.fillStyle = '#e9b44c';
+    ctx.font = `bold 14px ${FONT_BODY}`;
+    ctx.fillText('v6 - Full Gobble Edition', STAGE.width / 2, 330);
+    ctx.fillStyle = '#ffe9c9';
     ctx.font = `19px ${FONT_BODY}`;
-    ctx.fillText('Penny the turkey has one hour before she becomes Thanksgiving dinner.', STAGE.width / 2, 356);
-    ctx.fillText('Sprint 1,000 m past Farmer Bramble, his ovens and his falling carving knives,', STAGE.width / 2, 384);
-    ctx.fillText('and slip through the Freedom Gate into the Wild Thicket.', STAGE.width / 2, 412);
+    ctx.fillText('Penny the turkey has one hour before she becomes Thanksgiving dinner.', STAGE.width / 2, 364);
+    ctx.fillText('Sprint 1,000 m past Farmer Bramble, his ovens and his falling carving knives,', STAGE.width / 2, 390);
+    ctx.fillText('and slip through the Freedom Gate into the Wild Thicket.', STAGE.width / 2, 416);
     ctx.fillStyle = '#f6c453';
-    ctx.font = `bold 20px ${FONT_BODY}`;
-    ctx.fillText('SPACE / CLICK: jump x2      DOWN: duck      P: pause      M: mute', STAGE.width / 2, 456);
+    ctx.font = `bold 19px ${FONT_BODY}`;
+    ctx.fillText('SPACE jump x2  ·  DOWN duck  ·  P pause  ·  M mute  ·  CLICK confirm', STAGE.width / 2, 454);
     ctx.fillStyle = '#fff3d6';
-    ctx.font = `bold 23px ${FONT_BODY}`;
-    const pulse = 0.75 + Math.sin(state.time * 4) * 0.25;
-    ctx.globalAlpha = pulse;
-    ctx.fillText('Press SPACE or click to break out', STAGE.width / 2, 506);
+    ctx.font = `bold 24px ${FONT_BODY}`;
+    // A gentle blink, slow enough to read as an invitation rather than an alarm.
+    ctx.globalAlpha = 0.675 + Math.sin(state.time * 2.4) * 0.325;
+    ctx.fillText('PRESS SPACE TO RUN', STAGE.width / 2, 500);
     ctx.globalAlpha = 1;
-    if (best > 0) {
+    if (best.score > 0) {
       ctx.font = `16px ${FONT_BODY}`;
-      ctx.fillText(`Best score so far: ${Math.floor(best)}`, STAGE.width / 2, 540);
+      ctx.fillText(`BEST ${Math.floor(best.score)}  ·  ${Math.floor(best.metres)} m  ·  GRADE ${best.grade}`, STAGE.width / 2, 534);
     }
     ctx.textAlign = 'left';
   }
@@ -1688,7 +1692,27 @@ export function createRenderer(canvas) {
     }
     ctx.fillStyle = '#fff3d6';
     ctx.font = `15px ${FONT_BODY}`;
-    ctx.fillText(`Best ${Math.floor(Math.max(best, state.score))}`, cx, 578);
+    if (best.score > 0) {
+      ctx.fillText(`BEST ${Math.floor(best.score)}  ·  ${Math.floor(best.metres)} m  ·  GRADE ${best.grade}`, cx, 578);
+    }
+    // The NEW BEST stamp, slammed on at a tilt beside the headline when this very run
+    // just rewrote the session record: red ink, double border, no mistaking it.
+    if (best.fresh) {
+      ctx.save();
+      ctx.translate(cx + 258, 172);
+      ctx.rotate(-0.16);
+      ctx.strokeStyle = '#e5534b';
+      ctx.lineWidth = 4;
+      rr(-88, -25, 176, 50, 9);
+      ctx.stroke();
+      ctx.lineWidth = 1.6;
+      rr(-80, -18, 160, 36, 6);
+      ctx.stroke();
+      ctx.fillStyle = '#e5534b';
+      ctx.font = `bold 25px ${FONT_BODY}`;
+      ctx.fillText('NEW BEST!', 0, 9);
+      ctx.restore();
+    }
     ctx.fillStyle = '#f6c453';
     ctx.font = `bold 22px ${FONT_BODY}`;
     ctx.fillText('Press SPACE or click to run again', cx, 596);
@@ -1704,6 +1728,38 @@ export function createRenderer(canvas) {
     ctx.fillText('PAUSED', STAGE.width / 2, 340);
     ctx.font = `20px ${FONT_BODY}`;
     ctx.fillText('Penny holds her breath behind a pumpkin. Press P to keep running.', STAGE.width / 2, 384);
+    ctx.textAlign = 'left';
+  }
+
+  // The PHOTO FINISH ribbon, flown under the HUD while the last 40 metres crawl by
+  // in slow motion: a dark ribbon with checkered flag ends, so the frame itself says
+  // the gate is close before the confetti proves it.
+  function drawPhotoFinish(state) {
+    void state;
+    const label = 'PHOTO FINISH';
+    ctx.font = `bold 22px ${FONT_STACK}`;
+    const w = ctx.measureText(label).width + 168;
+    const x = (STAGE.width - w) / 2;
+    const y = 150;
+    ctx.fillStyle = 'rgba(28,18,10,0.72)';
+    rr(x, y, w, 44, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#e9b44c';
+    ctx.lineWidth = 2;
+    rr(x, y, w, 44, 10);
+    ctx.stroke();
+    const sq = 11;
+    for (const ex of [x + 12, x + w - 12 - sq * 2]) {
+      for (let rI = 0; rI < 2; rI += 1) {
+        for (let cI = 0; cI < 2; cI += 1) {
+          ctx.fillStyle = (rI + cI) % 2 === 0 ? '#f3e9d2' : '#241a10';
+          ctx.fillRect(ex + cI * sq, y + 11 + rI * sq, sq, sq);
+        }
+      }
+    }
+    ctx.fillStyle = '#ffd94d';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, STAGE.width / 2, y + 30);
     ctx.textAlign = 'left';
   }
 
@@ -1780,6 +1836,7 @@ export function createRenderer(canvas) {
         ctx.fillRect(0, 0, STAGE.width, STAGE.height);
       }
       if (screen === SCREEN_PLAY || screen === SCREEN_PAUSED) drawHud(state, best);
+      if (screen === SCREEN_PLAY && state.photoFinish) drawPhotoFinish(state);
       if (screen === SCREEN_TITLE) {
         drawHud(state, best);
         drawTitle(state, best);

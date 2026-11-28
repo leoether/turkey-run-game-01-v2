@@ -14,7 +14,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } f
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
-import { COMBO, FEATHER, LETTERS, RAIN, RUN_LENGTH, RUSH, SCOOTER, ZONES } from './game/src/config.js';
+import { COMBO, FEATHER, LETTERS, PHOTO_FINISH, RAIN, RUN_LENGTH, RUSH, SCOOTER, ZONES } from './game/src/config.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -74,9 +74,10 @@ for (let i = 0; i < ZONES.length; i += 1) {
 }
 
 // Gameplay systems summary: the systems layered over the run, again read straight from
-// the game's own tuning: the Golden Feather glide, the corn combo, and Corn Rush. The
-// listing is tidied into route order, each line carrying the metre where the system
-// first meets the runner, so the summary reads like the run itself unfolds.
+// the game's own tuning: the Golden Feather glide, the corn combo, Corn Rush, the
+// scooter chase, the rain squall, the GOBBLE letters, the photo finish and the session
+// best. The listing is tidied into route order, each line carrying the metre where the
+// system first meets the runner, so the summary reads like the run itself unfolds.
 console.log('gameplay systems:');
 const systemLines = [
   [FEATHER.marks[0], `at ${FEATHER.marks[0]} m`, 'Golden Feather', `${FEATHER.marks.length} feathers at ${FEATHER.marks.join(', ')} m, each granting ${FEATHER.glideSeconds} s of untouchable glide`],
@@ -90,6 +91,8 @@ const systemLines = [
   [SCOOTER.at, `at ${SCOOTER.at} m`, 'Scooter chase', `one ambush: a ${SCOOTER.warnSeconds} s warning, then ${SCOOTER.seconds} s of engine-powered chase with no falling knives`],
   [RAIN.from, `at ${RAIN.from} m`, 'Rain squall', `rain soaks ${RAIN.from} m to ${RAIN.to} m, fading over ${RAIN.fade} m at each edge, with puddles that splash as Penny passes`],
   [LETTERS.marks[0], `at ${LETTERS.marks[0]} m`, 'Gobble letters', `${LETTERS.word.length} tiles spell ${LETTERS.word} at ${LETTERS.marks.join(', ')} m; spelling the whole word pays +${LETTERS.bonus}`],
+  [RUN_LENGTH - PHOTO_FINISH.metres, `at ${RUN_LENGTH - PHOTO_FINISH.metres} m`, 'Photo finish', `the last ${PHOTO_FINISH.metres} m run at ${PHOTO_FINISH.factor} speed under a PHOTO FINISH ribbon, then the gate at full speed`],
+  [0, 'anywhere', 'Best score', 'the session best score, distance and Gobble Grade are remembered in memory between runs, shown on the title and end screens, with a NEW BEST stamp for the run that sets it'],
 ];
 systemLines.sort((a, b) => a[0] - b[0]);
 const positionWidth = Math.max(...systemLines.map(([, position]) => position.length));
@@ -112,3 +115,8 @@ const backdropLines = [
 for (let i = 0; i < ZONES.length; i += 1) {
   console.log(`  ${ZONES[i].name.padEnd(nameWidth)}  ${backdropLines[i]}`);
 }
+
+// A closing line, so the summary ends the way the run does: at the gate, everything
+// counted. The counts are the same inventory walked at the top, restated once here
+// where a reader who only skims the tail still learns what was handed in.
+console.log(`hand-in ready: ${handedIn.length} files, ${totalBytes} bytes, route and systems as listed above`);

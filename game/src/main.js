@@ -5,11 +5,12 @@
 // ?seed=N fixes a run's layout. ?shot=title|play|escaped|caught (with &seed=N) stages that
 // scene instead of running the loop, paints it twice and sets window.__shotReady.
 
-import { BEST_KEY, LIVES, TICK, TURKEY } from './config.js';
+import { LIVES, TICK, TURKEY } from './config.js';
 import { createRandom } from './random.js';
 import {
   createWorld, EV_CAUGHT, EV_CLOSE, EV_CORN, EV_DOUBLE, EV_ESCAPED, EV_FEATHER, EV_FULLGOBBLE,
   EV_GOLDEN, EV_HURT, EV_JUMP, EV_LETTER, EV_RUSH, EV_SCOOTER, EV_SPUTTER, EV_STUMBLE, EV_ZONE,
+  gobbleGrade,
 } from './world.js';
 import { ACT_CONFIRM, ACT_JUMP, ACT_MUTE, ACT_PAUSE, createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -33,20 +34,12 @@ const renderer = createRenderer(canvas);
 const particles = createParticles();
 const audio = createAudio();
 
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-function saveBest(value) {
-  try {
-    window.localStorage.setItem(BEST_KEY, String(value));
-  } catch {
-    // Private windows may refuse storage; the best then lasts this visit only.
-  }
+// The session best, kept in memory only: the best score, the distance it covered and
+// the Gobble Grade it earned, plus a fresh flag that is true only for the run that just
+// set it, so its end screen can wear the NEW BEST stamp. Nothing is stored anywhere;
+// closing the page forgets it, exactly like an arcade cabinet being switched off.
+function emptyBest() {
+  return { score: 0, metres: 0, grade: '', fresh: false };
 }
 
 function runShot(name) {
@@ -68,7 +61,7 @@ function runShot(name) {
 function runGame() {
   const input = createInput(canvas);
   let screen = SCREEN_TITLE;
-  let best = readBest();
+  let best = emptyBest();
   let accumulator = 0;
   let last = performance.now();
   let jumpQueued = false;
@@ -80,6 +73,8 @@ function runGame() {
 
   function startGame() {
     world.reset();
+    // The stamp belongs to the run that earned it; the next run starts unstamped.
+    best = { ...best, fresh: false };
     accumulator = 0;
     screen = SCREEN_PLAY;
     audio.unlock();
@@ -88,9 +83,13 @@ function runGame() {
 
   function endGame() {
     screen = SCREEN_OVER;
-    if (world.state.score > best) {
-      best = world.state.score;
-      saveBest(best);
+    if (world.state.score > best.score) {
+      best = {
+        score: world.state.score,
+        metres: Math.floor(world.state.metres),
+        grade: gobbleGrade(world.state),
+        fresh: true,
+      };
     }
     if (world.state.escaped) {
       audio.escaped();
@@ -183,8 +182,12 @@ function runGame() {
     const move = { jump: jumpQueued, duck: input.duckHeld() };
     jumpQueued = false;
     const before = world.state.lives;
+    const wasPhotoFinish = world.state.photoFinish;
     const events = world.step(TICK, move);
     react(events, before);
+    if (!wasPhotoFinish && world.state.photoFinish && !world.state.over) {
+      announce('Photo finish! The Freedom Gate is right there.');
+    }
     if (world.state.glide > 0) particles.trail(TURKEY.x + 8, world.state.turkey.y + 42);
     particles.update(TICK);
     dustTimer -= TICK;

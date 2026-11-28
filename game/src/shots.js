@@ -5,11 +5,16 @@
 // knives, keep running through mud. For the caught scene it deliberately dawdles at the
 // start (no input, slow pride) until Farmer Bramble closes in and ends the run.
 
-import { STAGE, TICK, TURKEY } from './config.js';
+import { LETTERS, STAGE, TICK, TURKEY } from './config.js';
 import {
-  EV_CAUGHT, EV_ESCAPED, HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN,
+  EV_CAUGHT, EV_ESCAPED, HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN, gobbleGrade,
 } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+
+// The fixed demo best the stills play against: a strong earlier run, the same for
+// every seed and every frame, so the BEST lines in the screenshots never drift.
+// The escaped still replaces it with the staged run's own record, stamp and all.
+const DEMO_BEST = { score: 3450, metres: 940, grade: 'A', fresh: false };
 
 const NO_MOVE = { jump: false, duck: false };
 const DUCK = { jump: false, duck: true };
@@ -48,9 +53,11 @@ export function stageShot(name, world) {
   world.reset();
   if (name === 'play') {
     // Autopilot until Penny is just past the 500 m mark in Pumpkin Hollow, where the
-    // scooter warning has fired and Bramble is about to mount up.
+    // scooter warning has fired and Bramble is about to mount up. She stops a breath
+    // earlier than the full chase frame so the 500 m flag still stands in view at her
+    // shoulder, the milestone she just crossed.
     let events = 0;
-    for (let i = 0; i < 60 * 40 && !world.state.over && world.state.metres < 508; i += 1) events = playStep(world);
+    for (let i = 0; i < 60 * 40 && !world.state.over && world.state.metres < 506; i += 1) events = playStep(world);
     void events;
     // Frame the still: the scooter chase at full tilt. Bramble is on the scooter right
     // behind her, exhaust puffing, his blue scarf streaming; Penny is mid-run on the
@@ -77,7 +84,7 @@ export function stageShot(name, world) {
         tile.letterIndex = 2;
         tile.feather = false;
         tile.golden = false;
-        tile.x = TURKEY.x + 235;
+        tile.x = TURKEY.x + 215;
         tile.y = STAGE.groundY - 128;
         tile.bob = 0.8;
       }
@@ -89,12 +96,12 @@ export function stageShot(name, world) {
         corn.feather = false;
         corn.letter = false;
         corn.letterIndex = -1;
-        corn.x = TURKEY.x + 340 + i * 46;
+        corn.x = TURKEY.x + 325 + i * 46;
         corn.y = STAGE.groundY - 84 - Math.sin((i / 2) * Math.PI) * 66;
         corn.bob = i * 0.9;
       }
     }
-    return { screen: world.state.over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+    return { screen: world.state.over ? SCREEN_OVER : SCREEN_PLAY, best: DEMO_BEST };
   }
   if (name === 'escaped') {
     let guard = 60 * 240;
@@ -102,11 +109,35 @@ export function stageShot(name, world) {
       playStep(world);
       guard -= 1;
     }
+    if (world.state.escaped) {
+      // A perfect still of a perfect run: the staged Penny swept the whole word on
+      // her way through, the way the world's own pickup code would have banked it,
+      // tile by tile with the bonus paid on the last one. Set directly on the state
+      // here, the same way the play still stages its scooter and letter tile.
+      const s = world.state;
+      if (!s.letters.every(Boolean)) {
+        s.letters = s.letters.map(() => true);
+        if (s.gobbleScore === 0) {
+          s.gobbleScore = LETTERS.bonus;
+          s.score += LETTERS.bonus;
+        }
+      }
+    }
     // Let the celebration run a beat: stepping a finished world only advances its
     // clocks, and at about a second in, several fireworks shells are mid-burst over
     // the gate while the confetti is still falling.
     for (let i = 0; i < 66; i += 1) world.step(TICK, NO_MOVE);
-    return { screen: SCREEN_OVER, best: world.state.score, escaped: world.state.escaped };
+    const s = world.state;
+    return {
+      screen: SCREEN_OVER,
+      best: {
+        score: s.score,
+        metres: Math.floor(s.metres),
+        grade: gobbleGrade(s),
+        fresh: true,
+      },
+      escaped: s.escaped,
+    };
   }
   if (name === 'caught') {
     // Dawdle: stand proud for the first stretch, then run badly on purpose, jumping into
@@ -123,14 +154,15 @@ export function stageShot(name, world) {
     // by then, so the still shows him on foot beside his catch, scooter forgotten.
     world.state.scooter = 'off';
     for (let i = 0; i < 72; i += 1) world.step(TICK, NO_MOVE);
-    return { screen: SCREEN_OVER, best: world.state.score, escaped: false };
+    return { screen: SCREEN_OVER, best: DEMO_BEST, escaped: false };
   }
   // Title: the fresh yard as a player first sees it, banner dismissed, but a few
   // seconds into its idle life: clouds drifted, Penny mid-stride on the scrolling
-  // ground strip under the panel, Bramble peeking from behind his hay bale.
+  // ground strip under the panel, Bramble peeking from behind his hay bale. The
+  // demo best sits on the panel, the mark every new player is chasing.
   world.state.bannerTime = 0;
   world.state.time = 2.4;
-  return { screen: SCREEN_TITLE, best: 0 };
+  return { screen: SCREEN_TITLE, best: DEMO_BEST };
 }
 
 export { EV_CAUGHT, EV_ESCAPED, HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN };

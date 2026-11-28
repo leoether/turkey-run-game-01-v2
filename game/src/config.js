@@ -142,12 +142,17 @@ export const PICKUPS = {
 /** How many hazards and pickups can be alive at once; both pools are allocated once at boot. */
 export const POOL = { hazards: 40, pickups: 28, particles: 260 };
 
+/**
+ * The photo finish: inside the last PHOTO_FINISH.metres before the Freedom Gate the
+ * simulation runs at PHOTO_FINISH.factor speed, a breath of slow motion while the
+ * PHOTO FINISH ribbon is up, then the gate, the confetti and the fireworks land at
+ * full speed. It only ever touches the final stretch, never the fairness of a zone.
+ */
+export const PHOTO_FINISH = { metres: 40, factor: 0.85 };
+
 /** The mute speaker button drawn in the HUD's top right corner; input.js hit tests clicks
  * against the same box, so the picture and the click target can never drift apart. */
 export const MUTE_BUTTON = { x: 1216, y: 10, w: 54, h: 54 };
 
 export const FONT_STACK = 'Georgia, "Times New Roman", serif';
 export const FONT_BODY = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** localStorage key for the best score between visits. */
-export const BEST_KEY = 'gobble-run.best';
