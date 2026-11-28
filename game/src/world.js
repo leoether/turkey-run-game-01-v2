@@ -114,6 +114,10 @@ export function createWorld(rng) {
     over: false,
     escaped: false,
     time: 0,
+    // Seconds since the run ended. step() keeps advancing it (and time) after the run is
+    // over so the end screens can animate: the net dropping on a caught Penny, fireworks
+    // looping over the gate for an escaped one.
+    overTime: 0,
     turkey: {
       y: GROUND_TOP - TURKEY.height, vy: 0, jumps: 0, ducking: false,
       invulnerable: 0, inMud: false, runPhase: 0,
@@ -162,6 +166,7 @@ export function createWorld(rng) {
     state.over = false;
     state.escaped = false;
     state.time = 0;
+    state.overTime = 0;
     state.turkey.y = GROUND_TOP - TURKEY.height;
     state.turkey.vy = 0;
     state.turkey.jumps = 0;
@@ -337,7 +342,14 @@ export function createWorld(rng) {
    * controls for this step. Returns the event bitmask for sound and announcements.
    */
   function step(dt, move) {
-    if (state.over) return EV_NONE;
+    if (state.over) {
+      // The run is decided, but the end screen is alive: keep the clocks running so the
+      // renderer can drop the net, loop the fireworks and drift the clouds behind the panel.
+      state.overTime += dt;
+      state.time += dt;
+      if (state.bannerTime > 0) state.bannerTime -= dt;
+      return EV_NONE;
+    }
     let events = EV_NONE;
     state.time += dt;
     const t = state.turkey;

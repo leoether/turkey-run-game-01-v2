@@ -107,6 +107,10 @@ export const PICKUPS = {
 /** How many hazards and pickups can be alive at once; both pools are allocated once at boot. */
 export const POOL = { hazards: 40, pickups: 28, particles: 260 };
 
+/** The mute speaker button drawn in the HUD's top right corner; input.js hit tests clicks
+ * against the same box, so the picture and the click target can never drift apart. */
+export const MUTE_BUTTON = { x: 1216, y: 10, w: 54, h: 54 };
+
 export const FONT_STACK = 'Georgia, "Times New Roman", serif';
 export const FONT_BODY = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 

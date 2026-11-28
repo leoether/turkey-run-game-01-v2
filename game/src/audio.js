@@ -87,7 +87,13 @@ export function createAudio() {
     },
     jump() { blip(420, 0.14, 'square', 0.08, 760); },
     doubleJump() { blip(560, 0.16, 'square', 0.09, 1040); },
-    corn() { blip(880, 0.09, 'sine', 0.12, 1320); },
+    corn(comboLevel) {
+      // The pickup blip climbs with the combo: each multiplier step is three semitones
+      // higher, so a x4 chain literally sounds more excited than a lone cob.
+      const level = Math.max(1, Math.min(4, comboLevel || 1));
+      const base = 880 * Math.pow(2, ((level - 1) * 3) / 12);
+      blip(base, 0.09, 'sine', 0.12, base * 1.5);
+    },
     golden() {
       if (!ctx || muted) return;
       const t = ctx.currentTime;
@@ -113,11 +119,16 @@ export function createAudio() {
     },
     stumble() { blip(180, 0.25, 'triangle', 0.14, 70); },
     zone() {
+      // A short zone-change jingle: a rising folk figure with a harmony note under the
+      // last two, so crossing a boundary sounds like arriving somewhere new.
       if (!ctx || muted) return;
       const t = ctx.currentTime;
       tone(523, t, 0.12, 'triangle', 0.12);
       tone(659, t + 0.09, 0.12, 'triangle', 0.12);
-      tone(784, t + 0.18, 0.22, 'triangle', 0.13);
+      tone(392, t + 0.09, 0.2, 'sine', 0.07);
+      tone(784, t + 0.18, 0.16, 'triangle', 0.13);
+      tone(523, t + 0.18, 0.24, 'sine', 0.07);
+      tone(1047, t + 0.27, 0.26, 'triangle', 0.12);
     },
     escaped() {
       if (!ctx || muted) return;

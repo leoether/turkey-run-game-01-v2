@@ -110,6 +110,10 @@ export function stageShot(name, world) {
       playStep(world);
       guard -= 1;
     }
+    // Let the celebration run a beat: stepping a finished world only advances its
+    // clocks, and at about a second in, several fireworks shells are mid-burst over
+    // the gate while the confetti is still falling.
+    for (let i = 0; i < 66; i += 1) world.step(TICK, NO_MOVE);
     return { screen: SCREEN_OVER, best: world.state.score, escaped: world.state.escaped };
   }
   if (name === 'caught') {
@@ -122,10 +126,16 @@ export function stageShot(name, world) {
       world.step(TICK, move);
       guard -= 1;
     }
+    // A beat after the catch: the net has finished its bounce and settled over Penny,
+    // and she has gone dizzy under it, stars circling her head.
+    for (let i = 0; i < 72; i += 1) world.step(TICK, NO_MOVE);
     return { screen: SCREEN_OVER, best: world.state.score, escaped: false };
   }
-  // Title: the fresh yard exactly as a player first sees it, banner dismissed.
+  // Title: the fresh yard as a player first sees it, banner dismissed, but a few
+  // seconds into its idle life: clouds drifted, Penny mid-stride on the scrolling
+  // ground strip under the panel, Bramble peeking from behind his hay bale.
   world.state.bannerTime = 0;
+  world.state.time = 2.4;
   return { screen: SCREEN_TITLE, best: 0 };
 }
 

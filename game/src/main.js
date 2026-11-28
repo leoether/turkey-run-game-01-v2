@@ -57,7 +57,7 @@ function runShot(name) {
   particles.update(0.05);
   let painted = 0;
   function paint() {
-    renderer.draw(world, particles, scene.screen, scene.best);
+    renderer.draw(world, particles, scene.screen, scene.best, false);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -107,7 +107,7 @@ function runGame() {
     if (events & EV_JUMP) audio.jump();
     if (events & EV_DOUBLE) audio.doubleJump();
     if (events & EV_CORN) {
-      audio.corn();
+      audio.corn(world.state.combo);
       particles.sparkle(360, t.y + 30, false);
     }
     if (events & EV_GOLDEN) {
@@ -188,14 +188,26 @@ function runGame() {
       }
     } else if (screen === SCREEN_TITLE) {
       // The yard idles behind the title panel: Penny stretches, Bramble watches.
-      world.state.time += Math.min(accumulator, TICK);
+      // The opening banner counts down here too, so it politely leaves the title
+      // screen instead of hovering behind the HUD until the first run starts.
+      const slice = Math.min(accumulator, TICK);
+      world.state.time += slice;
+      if (world.state.bannerTime > 0) world.state.bannerTime -= slice;
       accumulator = 0;
       particles.update(TICK);
     } else {
+      if (screen === SCREEN_OVER) {
+        // Keep the end screen alive: stepping a finished world only advances its
+        // clocks, which is what drops the net and loops the fireworks.
+        while (accumulator >= TICK) {
+          world.step(TICK, { jump: false, duck: false });
+          accumulator -= TICK;
+        }
+      }
       accumulator = 0;
       particles.update(TICK);
     }
-    renderer.draw(world, particles, screen, best);
+    renderer.draw(world, particles, screen, best, audio.isMuted());
   }
 
   document.addEventListener('visibilitychange', () => {

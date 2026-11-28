@@ -3,7 +3,7 @@
 // boundary, the turkey and farmer as layered vector characters with run cycles, every hazard
 // kind, corn pickups, HUD, banners, and the title, pause, caught and escaped screens.
 
-import { FARMER, FONT_BODY, FONT_STACK, RUN_LENGTH, RUSH, SCORE, STAGE, TURKEY, ZONES } from './config.js';
+import { FARMER, FONT_BODY, FONT_STACK, MUTE_BUTTON, RUN_LENGTH, RUSH, SCORE, STAGE, TURKEY, ZONES } from './config.js';
 import { gobbleGrade, HAZ_BALE, HAZ_FENCE, HAZ_KNIFE, HAZ_MUD, HAZ_OVEN } from './world.js';
 
 export const SCREEN_TITLE = 'title';
@@ -51,10 +51,30 @@ export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   canvas.width = STAGE.width;
   canvas.height = STAGE.height;
+  // Per-frame atmosphere, set at the top of draw(): how deep into the golden-hour finale
+  // the run is (0 until 750 m, 1 from 900 m), and whether the speaker button shows muted.
+  let goldenNow = 0;
+  let mutedNow = false;
 
   function rr(x, y, w, h, r) {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, r);
+  }
+
+  // A little spiral, traced as a growing arc: the universal cartoon sign of a dizzy bird.
+  function drawSpiral(cx, cy, maxR, turns) {
+    ctx.beginPath();
+    const steps = 26;
+    for (let s = 0; s <= steps; s += 1) {
+      const t = s / steps;
+      const a = t * turns * Math.PI * 2;
+      const r = t * maxR;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (s === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
   }
 
   function drawSky(art, metres, time, zoneIdx) {
@@ -63,12 +83,24 @@ export function createRenderer(canvas) {
     grad.addColorStop(1, art.sky[1]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, STAGE.width, STAGE.horizonY + 4);
+    // Golden hour: in the last stretch the whole sky warms toward sunset amber, deeper
+    // the closer Penny gets to the gate.
+    if (goldenNow > 0) {
+      const warm = ctx.createLinearGradient(0, 0, 0, STAGE.horizonY);
+      warm.addColorStop(0, `rgba(255,116,44,${0.34 * goldenNow})`);
+      warm.addColorStop(1, `rgba(255,176,84,${0.22 * goldenNow})`);
+      ctx.fillStyle = warm;
+      ctx.fillRect(0, 0, STAGE.width, STAGE.horizonY + 4);
+    }
     // Sun, low and big, drifting slowly against the run. In the Coop Yard it throws soft
-    // rays that breathe with the time of day; later zones keep just the glow.
+    // rays that breathe with the time of day; later zones keep just the glow. In the
+    // golden-hour finale it sinks toward the horizon and swells.
     const sunX = 1050 - (metres * 0.6) % 300;
+    const sunY = lerp(128, 302, goldenNow);
+    const sunR = lerp(52, 74, goldenNow);
     if (zoneIdx === 0) {
       ctx.save();
-      ctx.translate(sunX, 128);
+      ctx.translate(sunX, sunY);
       ctx.rotate(Math.sin(time * 0.24) * 0.05);
       ctx.fillStyle = 'rgba(255,240,190,0.16)';
       for (let i = 0; i < 8; i += 1) {
@@ -83,13 +115,13 @@ export function createRenderer(canvas) {
       }
       ctx.restore();
     }
-    ctx.fillStyle = 'rgba(255,236,170,0.9)';
+    ctx.fillStyle = goldenNow > 0.4 ? 'rgba(255,196,110,0.95)' : 'rgba(255,236,170,0.9)';
     ctx.beginPath();
-    ctx.arc(sunX, 128, 52, 0, Math.PI * 2);
+    ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = 'rgba(255,246,200,0.35)';
     ctx.beginPath();
-    ctx.arc(sunX, 128, 84, 0, Math.PI * 2);
+    ctx.arc(sunX, sunY, sunR + 32 + goldenNow * 22, 0, Math.PI * 2);
     ctx.fill();
     // Clouds: five soft puffs on the slowest layer, drifting on the breeze as well as
     // scrolling against the run, each bobbing a little so the sky never sits still.
@@ -175,6 +207,142 @@ export function createRenderer(canvas) {
     ctx.lineTo(STAGE.width, STAGE.horizonY + 2);
     ctx.closePath();
     ctx.fill();
+  }
+
+  // Far backdrop layer, scrolling at the slowest speed of all (1.5 against the hills' 3
+  // and 6 and the props' 10), one landmark every 520 px of world. Each zone gets its own
+  // silhouettes: a windmill over the Coop Yard, barn and silo over the Hollow, the
+  // kitchen's back wall with shelves and hanging pans on Kitchen Row, and a pine tree
+  // line with one last windmill in the Thicket.
+  function drawBackdrop(art, metres, time, zoneIdx) {
+    const spacing = 520;
+    const offset = (metres * 1.5) % spacing;
+    const base = STAGE.horizonY + 4;
+    for (let x = -spacing; x < STAGE.width + spacing; x += spacing) {
+      const worldX = Math.floor((metres * 1.5 + x) / spacing);
+      const px = x - offset + (worldX % 2) * 60;
+      if (zoneIdx === 0) {
+        if (worldX % 2 === 0) drawWindmill(px + 90, base, time, 1, art.hill);
+        else drawBarnSilhouette(px + 40, base, art.far, false);
+      } else if (zoneIdx === 1) {
+        drawBarnSilhouette(px + 30, base, art.far, worldX % 2 === 0);
+      } else if (zoneIdx === 2) {
+        drawKitchenWall(px, base, art, time);
+      } else {
+        drawTreeLine(px, base, art.far);
+        if (worldX % 3 === 0) drawWindmill(px + 330, base, time, 0.62, art.hill);
+      }
+    }
+  }
+
+  function drawWindmill(x, base, time, scale, color) {
+    ctx.save();
+    ctx.translate(x, base);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = color;
+    // Tapered tower with a little cap, then four blades turning slow on the breeze.
+    ctx.beginPath();
+    ctx.moveTo(-17, 0);
+    ctx.lineTo(-8, -118);
+    ctx.lineTo(8, -118);
+    ctx.lineTo(17, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-14, -118);
+    ctx.lineTo(0, -134);
+    ctx.lineTo(14, -118);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.translate(0, -112);
+    ctx.rotate(time * 0.45);
+    for (let b = 0; b < 4; b += 1) {
+      ctx.save();
+      ctx.rotate((b / 4) * Math.PI * 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(7, -12);
+      ctx.lineTo(7, -52);
+      ctx.lineTo(-3, -52);
+      ctx.lineTo(-3, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(0, -112, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBarnSilhouette(x, base, color, withSilo) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, base - 74, 150, 74);
+    ctx.beginPath();
+    ctx.moveTo(x - 12, base - 74);
+    ctx.lineTo(x + 75, base - 112);
+    ctx.lineTo(x + 162, base - 74);
+    ctx.closePath();
+    ctx.fill();
+    if (withSilo) {
+      ctx.fillRect(x + 178, base - 124, 42, 124);
+      ctx.beginPath();
+      ctx.arc(x + 199, base - 124, 21, Math.PI, 0);
+      ctx.fill();
+    }
+  }
+
+  // Kitchen Row's back wall: a long shelf line with jars, and pans hanging from a rail,
+  // each swaying a breath. Pure silhouette, so it reads as depth behind the sheds.
+  function drawKitchenWall(x, base, art, time) {
+    ctx.fillStyle = art.far;
+    ctx.globalAlpha = 0.75;
+    ctx.fillRect(x, base - 128, 300, 10);
+    ctx.fillRect(x, base - 84, 300, 8);
+    // Jars and bottles standing on the top shelf.
+    for (let j = 0; j < 5; j += 1) {
+      const jx = x + 22 + j * 56;
+      ctx.fillRect(jx, base - 152, 20, 24);
+      ctx.fillRect(jx + 5, base - 158, 10, 7);
+    }
+    ctx.globalAlpha = 1;
+    // Hanging pans under the rail: a handle line and an ellipse pan, swaying gently.
+    ctx.strokeStyle = art.hill;
+    ctx.fillStyle = art.hill;
+    for (let p = 0; p < 3; p += 1) {
+      const px = x + 52 + p * 96;
+      const sway = Math.sin(time * 1.4 + p * 1.9 + x * 0.01) * 3;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(px, base - 76);
+      ctx.lineTo(px + sway, base - 48);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(px + sway, base - 36, 17, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = art.far;
+      ctx.beginPath();
+      ctx.ellipse(px + sway, base - 37, 11, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = art.hill;
+    }
+  }
+
+  // The Thicket's tree line: overlapping canopy blobs on short trunks, two sizes deep.
+  function drawTreeLine(x, base, color) {
+    ctx.fillStyle = color;
+    for (let t = 0; t < 4; t += 1) {
+      const tx = x + t * 118 + (t % 2) * 22;
+      const h = 92 + (t % 3) * 24;
+      ctx.fillRect(tx + 12, base - 30, 9, 30);
+      ctx.beginPath();
+      ctx.arc(tx + 16, base - h + 22, 40 - (t % 2) * 7, 0, Math.PI * 2);
+      ctx.arc(tx - 14, base - h + 44, 27, 0, Math.PI * 2);
+      ctx.arc(tx + 46, base - h + 46, 25, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function drawProps(art, metres, zoneIdx) {
@@ -449,6 +617,42 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Long shadows in the golden-hour finale: as the sun sinks, every runner and hazard
+  // drags a soft shadow off to the left, stretching with the depth of the sunset.
+  function drawLongShadows(state, world) {
+    if (goldenNow <= 0.03) return;
+    ctx.fillStyle = `rgba(46,20,8,${0.3 * goldenNow})`;
+    const stretch = 26 + goldenNow * 120;
+    const shadow = (cx, w) => {
+      ctx.beginPath();
+      ctx.ellipse(cx - stretch * 0.4, STAGE.groundY + 62, w + stretch, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const h of world.hazards) if (h.active && h.kind !== HAZ_KNIFE) shadow(h.x + h.w / 2, h.w * 0.42);
+    shadow(TURKEY.x - state.farmer.gap - FARMER.width / 2, 30);
+    shadow(TURKEY.x + 43, 34);
+  }
+
+  // Fireflies in the last metres before the gate: drifting points of light that pulse
+  // and wander, the Thicket waking up for the evening as Penny arrives.
+  function drawFireflies(state) {
+    if (state.metres < 820) return;
+    const fadeIn = Math.min(1, (state.metres - 820) / 60);
+    for (let i = 0; i < 14; i += 1) {
+      const fx = ((i * 173 + Math.sin(state.time * 0.5 + i * 2.3) * 36) % (STAGE.width + 40) + STAGE.width + 40) % (STAGE.width + 40) - 20;
+      const fy = 356 + ((i * 67) % 210) + Math.cos(state.time * 0.7 + i * 1.7) * 16;
+      const pulse = 0.3 + 0.7 * Math.abs(Math.sin(state.time * 1.6 + i * 1.35));
+      ctx.fillStyle = `rgba(255,233,138,${0.75 * pulse * fadeIn})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,233,138,${0.16 * pulse * fadeIn})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   function drawTurkey(state) {
     const t = state.turkey;
     const ducking = t.ducking && t.jumps === 0;
@@ -480,15 +684,25 @@ export function createRenderer(canvas) {
       }
       ctx.globalAlpha = blink ? 0.35 : 1;
     }
+    // Caught and netted, Penny no longer runs: she sits on the dirt with her legs tucked
+    // out in front of her while the net settles (drawCaughtNet draws the net itself).
+    const sitting = state.over && !state.escaped;
     const legSwing = Math.sin(t.runPhase) * (t.jumps === 0 ? 13 : 3);
     ctx.strokeStyle = '#e08a2e';
     ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x + 34, y + TURKEY.height - 4);
-    ctx.lineTo(x + 30 + legSwing, y + TURKEY.height + 13);
-    ctx.moveTo(x + 56, y + TURKEY.height - 4);
-    ctx.lineTo(x + 60 - legSwing, y + TURKEY.height + 13);
+    if (sitting) {
+      ctx.moveTo(x + 34, y + TURKEY.height - 2);
+      ctx.lineTo(x + 16, y + TURKEY.height + 9);
+      ctx.moveTo(x + 56, y + TURKEY.height - 2);
+      ctx.lineTo(x + 74, y + TURKEY.height + 9);
+    } else {
+      ctx.moveTo(x + 34, y + TURKEY.height - 4);
+      ctx.lineTo(x + 30 + legSwing, y + TURKEY.height + 13);
+      ctx.moveTo(x + 56, y + TURKEY.height - 4);
+      ctx.lineTo(x + 60 - legSwing, y + TURKEY.height + 13);
+    }
     ctx.stroke();
     // Tail fan.
     const fan = ['#a03d2a', '#d97b2f', '#e9b44c', '#7a4a26', '#b4562f'];
@@ -501,14 +715,15 @@ export function createRenderer(canvas) {
       ctx.lineTo(x + 16 + Math.sin(a) * 34, y + 36 - Math.cos(a) * (ducking ? 26 : 40));
       ctx.stroke();
     }
-    // Body.
+    // Body. A sitting Penny slumps a few pixels lower on her tail feathers.
+    const slump = sitting ? 7 : 0;
     ctx.fillStyle = '#8a5230';
     ctx.beginPath();
-    ctx.ellipse(x + 46, y + 38, 34, ducking ? 19 : 25, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 46, y + 38 + slump, 34, ducking ? 19 : 25, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#a06438';
     ctx.beginPath();
-    ctx.ellipse(x + 50, y + 42, 24, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 50, y + 42 + slump, 24, 15, 0, 0, Math.PI * 2);
     ctx.fill();
     // Wing: a run-cycle flap on the ground (two beats per stride), flapping harder airborne.
     // Gliding, both wings spread wide and hold, riding the feather's lift.
@@ -558,8 +773,8 @@ export function createRenderer(canvas) {
     ctx.moveTo(x + 64, y + 23);
     ctx.lineTo(x + 44, y + 21 + Math.sin(state.time * 15 - 2.2) * (2 + speedF * 3));
     ctx.stroke();
-    // Neck and head.
-    const headY = y + (ducking ? 26 : 8);
+    // Neck and head. A sitting Penny's head droops toward her chest.
+    const headY = y + (ducking ? 26 : sitting ? 16 : 8);
     ctx.strokeStyle = '#7a4a26';
     ctx.lineWidth = 11;
     ctx.beginPath();
@@ -582,11 +797,30 @@ export function createRenderer(canvas) {
     ctx.lineTo(x + 94, headY + 10);
     ctx.closePath();
     ctx.fill();
-    // Eye, wide with determination.
-    ctx.fillStyle = '#1c1710';
-    ctx.beginPath();
-    ctx.arc(x + 86, headY + 2, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+    // Eye, wide with determination. Netted and dizzy, it turns into a spiral, with
+    // little stars circling her head for good measure.
+    if (sitting && state.overTime > 0.55) {
+      ctx.strokeStyle = '#1c1710';
+      ctx.lineWidth = 1.8;
+      drawSpiral(x + 86, headY + 2, 5.5, 2.2);
+      ctx.fillStyle = '#ffd94d';
+      for (let s = 0; s < 3; s += 1) {
+        const a = state.time * 3.2 + s * 2.1;
+        const sx = x + 84 + Math.cos(a) * 25;
+        const sy = headY - 4 + Math.sin(a) * 9;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(a);
+        ctx.fillRect(-3.6, -1.3, 7.2, 2.6);
+        ctx.fillRect(-1.3, -3.6, 2.6, 7.2);
+        ctx.restore();
+      }
+    } else {
+      ctx.fillStyle = '#1c1710';
+      ctx.beginPath();
+      ctx.arc(x + 86, headY + 2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Squawk bubble after a close call: pops in, wobbles, and fades with squawkTime.
     if (state.squawkTime > 0) {
       const pop = Math.min(1, (1.15 - state.squawkTime) / 0.12 + 0.25);
@@ -613,6 +847,108 @@ export function createRenderer(canvas) {
       ctx.restore();
     }
     ctx.restore();
+  }
+
+  // The caught sequence: Bramble's net falls out of the sky over Penny, lands with a
+  // little bounce, and settles draped over her while she sits dizzy underneath.
+  function easeOutBounce(t) {
+    if (t < 1 / 2.75) return 7.5625 * t * t;
+    if (t < 2 / 2.75) { const u = t - 1.5 / 2.75; return 7.5625 * u * u + 0.75; }
+    if (t < 2.5 / 2.75) { const u = t - 2.25 / 2.75; return 7.5625 * u * u + 0.9375; }
+    const u = t - 2.625 / 2.75;
+    return 7.5625 * u * u + 0.984375;
+  }
+
+  function drawCaughtNet(state) {
+    if (!state.over || state.escaped) return;
+    const t = state.turkey;
+    const cx = TURKEY.x + 43;
+    const groundLine = STAGE.groundY + 58;
+    const p = Math.min(1, state.overTime / 0.55);
+    const drop = (1 - easeOutBounce(p)) * 300;
+    const topY = groundLine - 118 - drop;
+    ctx.save();
+    // The rope still runs up out of frame while the net is falling.
+    ctx.strokeStyle = 'rgba(120,90,55,0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, topY - 6);
+    ctx.lineTo(cx, topY - 6 - Math.max(0, drop));
+    ctx.stroke();
+    // The draped net: a bell of mesh over Penny, weighted at the hem.
+    ctx.strokeStyle = 'rgba(238,238,226,0.92)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, topY);
+    ctx.quadraticCurveTo(cx - 62, topY + 52, cx - 58, groundLine);
+    ctx.lineTo(cx + 58, groundLine);
+    ctx.quadraticCurveTo(cx + 62, topY + 52, cx, topY);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(238,238,226,0.45)';
+    for (let i = -3; i <= 3; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(cx + i * 8, topY + 4);
+      ctx.quadraticCurveTo(cx + i * 17, topY + 58, cx + i * 15, groundLine);
+      ctx.stroke();
+    }
+    for (let j = 1; j <= 3; j += 1) {
+      const yy = topY + j * 27;
+      const half = 20 + j * 13;
+      ctx.beginPath();
+      ctx.moveTo(cx - half, yy);
+      ctx.quadraticCurveTo(cx, yy + 9, cx + half, yy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#8a6a42';
+    for (let i = -3; i <= 3; i += 1) {
+      ctx.beginPath();
+      ctx.arc(cx + i * 16.5, groundLine + 2, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    void t;
+  }
+
+  // Fireworks over the Freedom Gate for an escaped Penny: three shells on a looping
+  // cycle, each bursting into rays and falling sparks, so the celebration never sits
+  // still and a screenshot catches bursts mid-air.
+  function drawFireworks(state) {
+    const shells = [
+      { x: 168, y: 128, color: '#ffd94d' },
+      { x: 640, y: 84, color: '#e5534b' },
+      { x: 1112, y: 122, color: '#7ec850' },
+      { x: 392, y: 66, color: '#f3e9d2' },
+      { x: 902, y: 62, color: '#e9b44c' },
+    ];
+    const cycle = 1.9;
+    shells.forEach((shell, i) => {
+      const local = (state.overTime + i * 0.47) % cycle;
+      if (local > 1.15) return;
+      const p = local / 1.15;
+      const cy = shell.y - Math.sin(p * Math.PI) * 16 + p * p * 26;
+      const radius = 10 + easeOutBounce(Math.min(1, p * 1.15)) * 74;
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.95;
+      ctx.strokeStyle = shell.color;
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      for (let r = 0; r < 10; r += 1) {
+        const a = (r / 10) * Math.PI * 2 + i * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(shell.x + Math.cos(a) * radius * 0.36, cy + Math.sin(a) * radius * 0.36);
+        ctx.lineTo(shell.x + Math.cos(a) * radius, cy + Math.sin(a) * radius);
+        ctx.stroke();
+        ctx.fillStyle = shell.color;
+        ctx.beginPath();
+        ctx.arc(shell.x + Math.cos(a) * radius * 1.12, cy + Math.sin(a) * radius * 1.12 + p * 14, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fff6c9';
+      ctx.beginPath();
+      ctx.arc(shell.x, cy, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
   }
 
   function drawFarmer(state) {
@@ -971,20 +1307,87 @@ export function createRenderer(canvas) {
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
     }
+    // The speaker button in the top right corner: a real click target (input.js hit
+    // tests the same MUTE_BUTTON box), waves when sound is on, crossed when muted.
+    const mb = MUTE_BUTTON;
+    ctx.fillStyle = 'rgba(28,18,10,0.55)';
+    rr(mb.x, mb.y, mb.w, mb.h, 12);
+    ctx.fill();
+    ctx.fillStyle = mutedNow ? 'rgba(255,243,214,0.45)' : '#fff3d6';
+    ctx.beginPath();
+    ctx.moveTo(mb.x + 13, mb.y + 22);
+    ctx.lineTo(mb.x + 21, mb.y + 22);
+    ctx.lineTo(mb.x + 30, mb.y + 14);
+    ctx.lineTo(mb.x + 30, mb.y + 40);
+    ctx.lineTo(mb.x + 21, mb.y + 32);
+    ctx.lineTo(mb.x + 13, mb.y + 32);
+    ctx.closePath();
+    ctx.fill();
+    if (mutedNow) {
+      ctx.strokeStyle = '#e5534b';
+      ctx.lineWidth = 3.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(mb.x + 36, mb.y + 20);
+      ctx.lineTo(mb.x + 46, mb.y + 34);
+      ctx.moveTo(mb.x + 46, mb.y + 20);
+      ctx.lineTo(mb.x + 36, mb.y + 34);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#fff3d6';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      for (let wI = 0; wI < 2; wI += 1) {
+        ctx.beginPath();
+        ctx.arc(mb.x + 33, mb.y + 27, 6 + wI * 6, -0.9, 0.9);
+        ctx.stroke();
+      }
+    }
   }
 
-  function panel(w, h) {
+  function panel(w, h, cx = STAGE.width / 2, cy = STAGE.height / 2) {
     ctx.fillStyle = 'rgba(26,16,8,0.78)';
-    rr((STAGE.width - w) / 2, (STAGE.height - h) / 2, w, h, 22);
+    rr(cx - w / 2, cy - h / 2, w, h, 22);
     ctx.fill();
     ctx.strokeStyle = '#e9b44c';
     ctx.lineWidth = 3;
-    rr((STAGE.width - w) / 2, (STAGE.height - h) / 2, w, h, 22);
+    rr(cx - w / 2, cy - h / 2, w, h, 22);
     ctx.stroke();
   }
 
   function drawTitle(state, best) {
-    panel(760, 430);
+    // The panel sits a little high, leaving the ground strip under it in view: Penny
+    // runs in place on it (the draw pass scrolls the yard behind her on the title
+    // screen) while Bramble peeks at her from behind a hay bale at the right edge.
+    panel(760, 404, STAGE.width / 2, 352);
+    const peekBob = Math.sin(state.time * 1.6) * 4;
+    const baleX = 1128;
+    const baleBase = STAGE.groundY + 58;
+    ctx.fillStyle = '#e8b48a';
+    ctx.beginPath();
+    ctx.arc(baleX, baleBase - 96 + peekBob, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1c1710';
+    ctx.beginPath();
+    ctx.arc(baleX - 7, baleBase - 98 + peekBob, 2.4, 0, Math.PI * 2);
+    ctx.arc(baleX + 5, baleBase - 98 + peekBob, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5d4630';
+    ctx.beginPath();
+    ctx.ellipse(baleX - 1, baleBase - 86 + peekBob, 12, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e9b44c';
+    ctx.fillRect(baleX - 26, baleBase - 108 + peekBob, 52, 7);
+    ctx.fillRect(baleX - 13, baleBase - 121 + peekBob, 27, 14);
+    ctx.fillStyle = '#d9a441';
+    ctx.beginPath();
+    ctx.ellipse(baleX, baleBase - 34, 62, 40, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#a8742a';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(baleX, baleBase - 34, 40, 26, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd94d';
     ctx.font = `bold 64px ${FONT_STACK}`;
@@ -1013,31 +1416,35 @@ export function createRenderer(canvas) {
   }
 
   function drawOver(state, best) {
-    panel(780, 510);
+    // An escaped Penny celebrates centre stage. A caught Penny sits in her net at the
+    // left of the frame, so her panel shifts right to leave the net, the farmer and the
+    // dizzy bird in plain view beside it.
+    const cx = state.escaped ? STAGE.width / 2 : 824;
+    panel(780, 510, cx);
     ctx.textAlign = 'center';
     if (state.escaped) {
       ctx.fillStyle = '#ffd94d';
       ctx.font = `bold 52px ${FONT_STACK}`;
-      ctx.fillText('PARDONED!', STAGE.width / 2, 208);
+      ctx.fillText('PARDONED!', cx, 208);
       ctx.fillStyle = '#ffe9c9';
       ctx.font = `21px ${FONT_BODY}`;
-      ctx.fillText('Penny bursts through the Freedom Gate and vanishes into the Thicket.', STAGE.width / 2, 360);
-      ctx.fillText('No roast, no gravy, just tall grass and glory.', STAGE.width / 2, 390);
+      ctx.fillText('Penny bursts through the Freedom Gate and vanishes into the Thicket.', cx, 360);
+      ctx.fillText('No roast, no gravy, just tall grass and glory.', cx, 390);
     } else {
       ctx.fillStyle = '#e5534b';
       ctx.font = `bold 52px ${FONT_STACK}`;
-      ctx.fillText('CAUGHT!', STAGE.width / 2, 208);
+      ctx.fillText('CAUGHT!', cx, 208);
       ctx.fillStyle = '#ffe9c9';
       ctx.font = `21px ${FONT_BODY}`;
-      ctx.fillText(`Farmer Bramble nets Penny at ${Math.floor(state.metres)} m, so close to freedom.`, STAGE.width / 2, 360);
-      ctx.fillText('The oven is lit, but there is always one more breakout...', STAGE.width / 2, 390);
+      ctx.fillText(`Farmer Bramble nets Penny at ${Math.floor(state.metres)} m, so close to freedom.`, cx, 360);
+      ctx.fillText('The oven is lit, but there is always one more breakout...', cx, 390);
     }
     // The Gobble Grade, stamped big and tilted under the headline: a double ring seal in
     // gold for an S, silver for an A, bronze for a B, plain parchment for a C.
     const grade = gobbleGrade(state);
     const sealColor = grade === 'S' ? '#ffd94d' : grade === 'A' ? '#d7dce4' : grade === 'B' ? '#d98a4a' : '#cbb894';
     ctx.save();
-    ctx.translate(STAGE.width / 2, 282);
+    ctx.translate(cx, 282);
     ctx.rotate(-0.13);
     ctx.strokeStyle = sealColor;
     ctx.lineWidth = 5;
@@ -1065,7 +1472,7 @@ export function createRenderer(canvas) {
     ];
     ctx.font = `18px ${FONT_BODY}`;
     lines.forEach(([label, value], i) => {
-      const colX = i < 3 ? 330 : 700;
+      const colX = i < 3 ? cx - 310 : cx + 60;
       const y = 438 + (i % 3) * 30;
       const last = i === lines.length - 1;
       ctx.fillStyle = last ? '#ffd94d' : '#ffe9c9';
@@ -1079,10 +1486,10 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff3d6';
     ctx.font = `16px ${FONT_BODY}`;
-    ctx.fillText(`Best ${Math.floor(Math.max(best, state.score))}`, STAGE.width / 2, 552);
+    ctx.fillText(`Best ${Math.floor(Math.max(best, state.score))}`, cx, 552);
     ctx.fillStyle = '#f6c453';
     ctx.font = `bold 22px ${FONT_BODY}`;
-    ctx.fillText('Press SPACE or click to run again', STAGE.width / 2, 592);
+    ctx.fillText('Press SPACE or click to run again', cx, 592);
     ctx.textAlign = 'left';
   }
 
@@ -1119,9 +1526,17 @@ export function createRenderer(canvas) {
   }
 
   return {
-    draw(world, particles, screen, best) {
+    draw(world, particles, screen, best, muted) {
       const state = world.state;
-      const art = zoneArt(state.metres);
+      mutedNow = !!muted;
+      goldenNow = Math.max(0, Math.min(1, (state.metres - 750) / 150));
+      // On the title screen the yard comes alive behind the panel: the world scrolls
+      // slowly through the Coop Yard and Penny runs in place on the ground strip, even
+      // though the run itself has not started and her metres are still zero.
+      const titleMode = screen === SCREEN_TITLE;
+      const metres = titleMode ? (state.time * 30) % 240 : state.metres;
+      const zoneIdx = titleMode ? 0 : state.zoneIdx;
+      const art = zoneArt(metres);
       // Impact feel: in the first instants after a hit (invulnerability just started) the
       // whole stage shakes a few pixels, decaying as the invulnerability runs down.
       const sinceHit = TURKEY.invulnerableSeconds - state.turkey.invulnerable;
@@ -1131,15 +1546,26 @@ export function createRenderer(canvas) {
         const mag = (0.22 - sinceHit) / 0.22 * 7;
         ctx.translate(Math.sin(state.time * 91) * mag, Math.cos(state.time * 113) * mag * 0.7);
       }
-      drawSky(art, state.metres, state.time, state.zoneIdx);
-      drawHills(art, state.metres);
-      drawProps(art, state.metres, state.zoneIdx);
-      drawGround(art, state.metres);
-      drawGroundProps(state.metres, state.zoneIdx);
+      drawSky(art, metres, state.time, zoneIdx);
+      drawBackdrop(art, metres, state.time, zoneIdx);
+      drawHills(art, metres);
+      drawProps(art, metres, zoneIdx);
+      drawGround(art, metres);
+      drawGroundProps(metres, zoneIdx);
+      drawLongShadows(state, world);
       for (const h of world.hazards) if (h.active) drawHazard(h);
       for (const p of world.pickups) if (p.active) drawPickup(p, state.time);
-      drawFarmer(state);
-      drawTurkey(state);
+      if (!titleMode) drawFarmer(state);
+      if (titleMode) {
+        const savedPhase = state.turkey.runPhase;
+        state.turkey.runPhase = state.time * 11;
+        drawTurkey(state);
+        state.turkey.runPhase = savedPhase;
+      } else {
+        drawTurkey(state);
+      }
+      if (screen === SCREEN_OVER) drawCaughtNet(state);
+      drawFireflies(state);
       if (state.metres > RUN_LENGTH - 90) drawGateConfetti(state);
       if (particles) particles.draw(ctx);
       ctx.restore();
@@ -1156,6 +1582,7 @@ export function createRenderer(canvas) {
       if (screen === SCREEN_OVER) {
         drawHud(state, best);
         drawOver(state, best);
+        if (state.escaped) drawFireworks(state);
       }
       if (screen === SCREEN_PAUSED) drawPaused();
     },

@@ -2,6 +2,10 @@
 // actions so a tapped jump is never lost between frames. Controls: Space, ArrowUp or W jumps
 // (press again mid-air for the double jump), ArrowDown or S ducks, P or Esc pauses, M mutes,
 // Enter or a click confirms and restarts. Touch taps jump and a swipe down ducks, for free.
+// The speaker button the renderer draws in the top right corner is a real click target:
+// a press inside its box queues only the mute action, never a jump or a confirm.
+
+import { MUTE_BUTTON, STAGE } from './config.js';
 
 export const ACT_CONFIRM = 1;
 export const ACT_JUMP = 2;
@@ -44,6 +48,19 @@ export function createInput(canvas) {
   });
   canvas.addEventListener('pointerdown', (event) => {
     touchStartY = event.clientY;
+    // Map the click into the stage's logical coordinates and hit test the speaker button
+    // before treating the press as a jump: muting must never also start or flap a run.
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const lx = (event.clientX - rect.left) * (STAGE.width / rect.width);
+      const ly = (event.clientY - rect.top) * (STAGE.height / rect.height);
+      if (lx >= MUTE_BUTTON.x && lx <= MUTE_BUTTON.x + MUTE_BUTTON.w
+        && ly >= MUTE_BUTTON.y && ly <= MUTE_BUTTON.y + MUTE_BUTTON.h) {
+        queued |= ACT_MUTE;
+        event.preventDefault();
+        return;
+      }
+    }
     queued |= ACT_CONFIRM | ACT_JUMP;
   });
   canvas.addEventListener('pointerup', (event) => {

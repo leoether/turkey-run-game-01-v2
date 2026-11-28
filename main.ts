@@ -87,3 +87,18 @@ const systemLines = [
 ];
 const labelWidth = Math.max(...systemLines.map(([label]) => label.length));
 for (const [label, detail] of systemLines) console.log(`  ${label.padEnd(labelWidth)}  ${detail}`);
+
+// Scene backdrop inventory: the far parallax layer each zone scrolls past, listed in
+// route order from the game's own zone table. The backdrops themselves are drawn in
+// game/src/render.js; this is the hand-in's own record of what scenery a run passes.
+// Zone names are padded into one column, the same tidiness as the listings above.
+console.log('scene backdrops:');
+const backdropLines = [
+  'windmill with turning blades over the far hills',
+  'barn and silo silhouettes on the horizon',
+  'kitchen back wall with shelves, jars and hanging pans',
+  'pine tree line, one last windmill, and the golden-hour sunset with fireflies',
+];
+for (let i = 0; i < ZONES.length; i += 1) {
+  console.log(`  ${ZONES[i].name.padEnd(nameWidth)}  ${backdropLines[i]}`);
+}
